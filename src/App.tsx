@@ -55,7 +55,6 @@ interface Data {
   ns: NS[];
   reqs: Request[];
   nextReq: number;
-  nextSj: number;
 }
 
 interface Banner {
@@ -82,7 +81,6 @@ const INIT: Data = {
     { noReq: "REQ-2612-004", waktu: "17 Des 2026 14.30 WIB", customer: CUSTOMERS[2], sales: "Dina", lines: [{ noNs: "NS-2612-0153", qty: 200 }], metode: "Pick Up", ekspedisi: "", bayar: "-", penerima: "Sari (PT Estetika Kemasan Indo)", alamat: "", kontak: "0857-9988-1122", isUrgent: false, financeOk: true, financePic: "Finance", financeAt: "17 Des 2026 15.12 WIB", siapAt: "17 Des 2026 15.12 WIB", noSj: "SJ-2612-003", terkirim: false, waktuKirim: "" },
   ],
   nextReq: 5,
-  nextSj: 4,
 };
 
 function clone(d: Data): Data {
@@ -90,7 +88,6 @@ function clone(d: Data): Data {
     ns: d.ns.map((n: NS) => ({ ...n })),
     reqs: d.reqs.map((r: Request) => ({ ...r, lines: r.lines.map((l: ReqLine) => ({ ...l })) })),
     nextReq: d.nextReq,
-    nextSj: d.nextSj,
   };
 }
 
@@ -206,6 +203,9 @@ export default function App() {
   // Finance state
   const [finFilter, setFinFilter] = useState<"menunggu" | "semua">("menunggu");
   const [finBanner, setFinBanner] = useState<Banner | null>(null);
+  // Nomor SJ typed manually by Finance per request, and which requests were submitted with an empty SJ.
+  const [finSjInput, setFinSjInput] = useState<Record<string, string>>({});
+  const [finSjError, setFinSjError] = useState<Record<string, string>>({});
 
   // Admin Out state
   const [adminSearch, setAdminSearch] = useState<string>("");
@@ -650,6 +650,18 @@ export default function App() {
 
   // ---------- FINANCE ----------
   function approve(noReq: string): void {
+    const sj = (finSjInput[noReq] === undefined ? "" : finSjInput[noReq]).trim();
+    if (sj === "") {
+      setFinSjError((p: Record<string, string>) => ({ ...p, [noReq]: "Nomor SJ wajib diisi sebelum Ceklis Approve." }));
+      setFinBanner({ tone: "warning", text: "Nomor SJ untuk " + noReq + " belum diisi. Masukkan Nomor SJ dulu, lalu klik Ceklis Approve." });
+      return;
+    }
+    const dup = data.reqs.find((r: Request) => r.financeOk && r.noSj !== "" && r.noSj.toUpperCase() === sj.toUpperCase());
+    if (dup !== undefined) {
+      setFinSjError((p: Record<string, string>) => ({ ...p, [noReq]: "Nomor SJ " + sj + " sudah dipakai oleh " + dup.noReq + "." }));
+      setFinBanner({ tone: "warning", text: "Nomor SJ " + sj + " sudah dipakai oleh " + dup.noReq + ". Gunakan nomor SJ lain." });
+      return;
+    }
     const d = clone(data);
     const r = d.reqs.find((x: Request) => x.noReq === noReq);
     if (r === undefined || r.financeOk) return;
@@ -657,11 +669,11 @@ export default function App() {
     r.financeOk = true;
     r.financePic = "Finance";
     r.financeAt = waktu;
-    const noSj = "SJ-2612-" + pad3(d.nextSj);
-    d.nextSj += 1;
-    r.noSj = noSj;
+    r.noSj = sj;
     setData(d);
-    setFinBanner({ tone: "success", text: noReq + " di-approve oleh Finance (" + waktu + "). Nomor SJ " + noSj + " dibuat otomatis. Status request di List Kirim Admin Out berubah menjadi Finance Approve dengan nomor SJ tersebut, dan Admin Out bisa menandai terkirim." });
+    setFinSjInput((p: Record<string, string>) => ({ ...p, [noReq]: "" }));
+    setFinSjError((p: Record<string, string>) => ({ ...p, [noReq]: "" }));
+    setFinBanner({ tone: "success", text: noReq + " di-approve oleh Finance (" + waktu + ") dengan Nomor SJ " + sj + ". Nomor SJ ini diteruskan ke List Kirim Admin Out; status request berubah menjadi Finance Approve dan Admin Out bisa menandai terkirim." });
   }
 
   function financeView(): ReactNode {
@@ -674,18 +686,39 @@ export default function App() {
       nsLines(r.lines),
       <div style={cellBox}><span>{metodeLabel(r.metode, r.ekspedisi)}</span>{r.metode === "Ekspedisi" ? <span style={small}>Bayar ongkir: {bayarLabel(r.bayar)}</span> : null}{subsidiLabel(r) !== "" ? <span style={small}>{subsidiLabel(r)}</span> : null}</div>,
       <div style={cellBox}><span>{r.alamat !== "" ? r.alamat : "Diambil di kantor/gudang"}</span></div>,
-      r.financeOk ? <div style={cellBox}><Status tone="success">Approved</Status><span style={small}>{r.financePic} · {r.financeAt}</span>{r.noSj !== "" ? <span style={small}>SJ: {r.noSj}</span> : null}</div> : <Button label="Ceklis Approve" variant="primary" onClick={() => approve(r.noReq)} />,
+      r.financeOk ? (
+        <div style={cellBox}><Status tone="success">Approved</Status><span style={small}>{r.financePic} · {r.financeAt}</span></div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 200 }}>
+          <input
+            type="text"
+            aria-label={"Nomor SJ untuk " + r.noReq}
+            value={finSjInput[r.noReq] === undefined ? "" : finSjInput[r.noReq]}
+            placeholder="Input Nomor SJ..."
+            onChange={(e: ChangeEvent<HTMLInputElement>) => { const v = e.target.value; setFinSjInput((p: Record<string, string>) => ({ ...p, [r.noReq]: v })); setFinSjError((p: Record<string, string>) => ({ ...p, [r.noReq]: "" })); setFinBanner(null); }}
+            onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter") { e.preventDefault(); approve(r.noReq); } }}
+            style={{ ...inputStyle, border: "1px solid " + ((finSjError[r.noReq] ?? "") !== "" ? t.danger : theme.border.default) }}
+          />
+          <Button label="Ceklis Approve" variant="primary" onClick={() => approve(r.noReq)} />
+          {(finSjError[r.noReq] ?? "") !== "" ? <span style={{ ...small, color: t.danger }}>{finSjError[r.noReq]}</span> : <span style={small}>Isi Nomor SJ dulu, lalu klik Ceklis Approve</span>}
+        </div>
+      ),
+      r.financeOk ? (
+        <div style={cellBox}><Status tone="accent">{"Nomor SJ: " + r.noSj}</Status><span style={small}>dari Finance</span></div>
+      ) : (
+        <span style={small}>Belum ada SJ</span>
+      ),
       statusReq(r),
     ]);
     return (
       <Section
         heading="2. Finance — Approval"
-        caption="Finance cukup klik Ceklis Approve. Saat di-approve, Nomor SJ dibuat otomatis oleh Finance. Request dari Sales masuk ke Finance dulu dan langsung tampil di List Kirim Admin Out dengan status Belum Finance Approve; setelah di-approve, statusnya menjadi Finance Approve. Pengajuan URGENT yang menunggu approval tampil paling atas."
+        caption="Finance memasukkan Nomor SJ secara manual, lalu klik Ceklis Approve. Tanpa Nomor SJ, request tidak bisa di-approve. Setelah di-approve, Nomor SJ yang dimasukkan langsung tampil di kolom Nomor SJ dan diteruskan ke Admin Out. Request dari Sales masuk ke Finance dulu dan langsung tampil di List Kirim Admin Out dengan status Belum Finance Approve; setelah di-approve, statusnya menjadi Finance Approve. Pengajuan URGENT yang menunggu approval tampil paling atas."
         actions={<Segmented<"menunggu" | "semua"> value={finFilter} onChange={(v: "menunggu" | "semua") => setFinFilter(v)} options={[{ value: "menunggu", label: "Menunggu Approve", count: pending.length }, { value: "semua", label: "Semua", count: data.reqs.length }]} />}
       >
         {banner(finBanner)}
         {list.length > 0 ? (
-          <Table columns={["No Request", "Customer", "No NS · Customer · Produk · Qty Request", "Metode Kirim", "Alamat Tujuan", "Finance", "Status"]} rows={rows} />
+          <Table columns={["No Request", "Customer", "No NS · Customer · Produk · Qty Request", "Metode Kirim", "Alamat Tujuan", "Finance — Nomor SJ & Approve", "Nomor SJ", "Status"]} rows={rows} />
         ) : (
           <Text><span style={small}>Tidak ada pengajuan yang menunggu approval Finance. Pilih "Semua" untuk melihat riwayat pengajuan.</span></Text>
         )}
@@ -788,7 +821,7 @@ export default function App() {
     <Page
       width="wide"
       title="Prototipe Sistem Request Pengiriman — Printhink"
-      summary="Prototipe simulasi interaktif (Data simulasi, bukan data asli). Sales mengajukan request kirim dengan input No NS dan Qty (termasuk NS yang tidak ada di daftar simulasi), beberapa NS dalam 1 pengajuan dengan 1 alamat yang sama. Request masuk ke Finance dulu, lalu muncul di List Kirim Admin Out dengan status Finance Approve atau Belum Finance Approve. Finance membuat Nomor SJ saat ceklis Approve. Admin Out memakai nomor SJ tersebut dan klik Tandai Terkirim setelah barang keluar; setelah itu request hilang dari list dan masuk Riwayat Terkirim."
+      summary="Prototipe simulasi interaktif (Data simulasi, bukan data asli). Sales mengajukan request kirim dengan input No NS dan Qty (termasuk NS yang tidak ada di daftar simulasi), beberapa NS dalam 1 pengajuan dengan 1 alamat yang sama. Request masuk ke Finance dulu, lalu muncul di List Kirim Admin Out dengan status Finance Approve atau Belum Finance Approve. Finance memasukkan Nomor SJ secara manual saat ceklis Approve. Admin Out memakai nomor SJ tersebut dan klik Tandai Terkirim setelah barang keluar; setelah itu request hilang dari list dan masuk Riwayat Terkirim."
     >
       <Section>
         <Segmented<View>
@@ -802,7 +835,7 @@ export default function App() {
         />
         <Text>
           <span style={small}>
-            Alur: Sales request kirim (input No NS, Qty, alamat, pilih metode pengiriman) → request masuk ke Finance → request muncul di List Kirim Admin Out dengan status Belum Finance Approve → Finance ceklis Approve dan membuat Nomor SJ, status menjadi Finance Approve → Admin Out melihat nomor SJ tersebut di list → setelah barang keluar/terkirim, Admin Out klik Tandai Terkirim → request hilang dari List Kirim dan masuk Riwayat Terkirim. Selama belum ditandai Terkirim, request tetap di list. Perubahan hanya tersimpan selama halaman terbuka; muat ulang untuk kembali ke data simulasi awal.
+            Alur: Sales request kirim (input No NS, Qty, alamat, pilih metode pengiriman) → request masuk ke Finance → request muncul di List Kirim Admin Out dengan status Belum Finance Approve → Finance memasukkan Nomor SJ lalu ceklis Approve, status menjadi Finance Approve → Admin Out melihat nomor SJ tersebut di list → setelah barang keluar/terkirim, Admin Out klik Tandai Terkirim → request hilang dari List Kirim dan masuk Riwayat Terkirim. Selama belum ditandai Terkirim, request tetap di list. Perubahan hanya tersimpan selama halaman terbuka; muat ulang untuk kembali ke data simulasi awal.
           </span>
         </Text>
       </Section>
