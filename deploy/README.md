@@ -112,6 +112,16 @@ Harus terlihat `{"ok":true,"app":"requestpengiriman"}`. Cek data melalui `/api/r
 
 ## 5. Update dan rollback
 
+Untuk pembaruan dari satu iframe menjadi tiga menu, deploy backend Sistem yang mendukung `/gudang/app-access/sales` dan `/gudang/app-access/finance` terlebih dahulu. Update image ini, lalu deploy website Sistem dengan proxy baru. Gunakan database, port dan env yang sama. Tidak ada perubahan skema atau impor ulang. Untuk kembali ke satu iframe, rollback website dan image aplikasi ke versi yang saling cocok.
+
+| Halaman di Sistem | Jalur di bawah `/api/gudang-app/request-pengiriman/` | Isi |
+| --- | --- | --- |
+| `/sales?tab=request_pengiriman` | `sales/index.html` | Sales — Request ke Gudang |
+| `/finance?tab=approval_pengiriman` | `finance/index.html` | Finance — Approval |
+| `/quckirim?tab=request_pengiriman` | `index.html` | Admin Out — List Kirim dan riwayat |
+
+Muat ulang halaman dan periksa Live Sync di tiap menu. Semua tampilan memakai data yang sama dan tetap menyediakan Hapus. Akses langsung ke port lokal menampilkan ketiga bagian tanpa pemeriksaan role. Pertahankan akses port hanya di loopback.
+
 Ulangi langkah 1 dengan tag baru. Salin ulang file dari langkah 2 bila konfigurasi atau skrip berubah, sesudah mencadangkan versi sebelumnya. Jangan salin ulang .env.vps atau impor snapshot. Jalankan melalui SSH interaktif di VPS.
 
 ```bash

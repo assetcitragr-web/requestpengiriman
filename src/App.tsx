@@ -8,7 +8,7 @@ import {
 } from "../shared/model";
 import type { View, Metode, Subsidi, Bayar, NS, ReqLine, Request, Data, Banner } from "../shared/model";
 
-export default function App() {
+export default function App({ embeddedView }: { embeddedView?: View }) {
   const theme = useGrokTheme();
   const [data, setData] = useState<Data>(() => clone(INIT));
 
@@ -410,7 +410,7 @@ export default function App() {
 
     return (
       <>
-        <Section heading="1. Sales — Request ke Gudang" caption="Masukkan No NS dan Qty, lalu klik Tambah NS. Ulangi untuk menambah NS lain dalam 1 pengajuan kirim (customer boleh berbeda, alamat tujuan sama). Isi alamat & metode pengiriman, lalu klik Ajukan Request ke Gudang.">
+        <Section heading={embeddedView ? "Sales — Request ke Gudang" : "1. Sales — Request ke Gudang"} caption="Tambahkan nomor NS dan jumlah yang akan dikirim. Beberapa NS boleh diajukan sekaligus jika alamat tujuannya sama.">
           <div style={rowFlex}>
             <div style={{ flex: "1 1 320px", maxWidth: 480 }}>
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -607,8 +607,8 @@ export default function App() {
     ]);
     return (
       <Section
-        heading="2. Finance — Approval"
-        caption="Finance memasukkan Nomor SJ secara manual, lalu klik Ceklis Approve. Tanpa Nomor SJ, request tidak bisa di-approve. Setelah di-approve, Nomor SJ yang dimasukkan langsung tampil di kolom Nomor SJ dan diteruskan ke Admin Out. Request dari Sales masuk ke Finance dulu dan langsung tampil di List Kirim Admin Out dengan status Belum Finance Approve; setelah di-approve, statusnya menjadi Finance Approve. Pengajuan URGENT yang menunggu approval tampil paling atas."
+        heading={embeddedView ? "Finance — Approval" : "2. Finance — Approval"}
+        caption="Masukkan nomor surat jalan (SJ), lalu klik Ceklis Approve. Nomor SJ akan muncul di daftar kirim Admin Out. Pengajuan mendesak tampil paling atas."
         actions={<Segmented<"menunggu" | "semua"> value={finFilter} onChange={(v: "menunggu" | "semua") => setFinFilter(v)} options={[{ value: "menunggu", label: "Menunggu Approve", count: pending.length }, { value: "semua", label: "Semua", count: data.reqs.length }]} />}
       >
         {banner(finBanner)}
@@ -703,7 +703,7 @@ export default function App() {
     ]);
     return (
       <>
-        <Section heading="3. Admin Out — List Kirim" caption="Semua request kirim dari Sales yang belum terkirim tampil di list ini, dengan status 'Finance Approve' atau 'Belum Finance Approve', diurutkan dari yang paling awal masuk. Admin Out hanya bisa memproses (Tandai Terkirim) request berstatus Finance Approve; request berstatus Belum Finance Approve menunggu approval Finance dan tombolnya nonaktif. Gunakan Cari No NS untuk menemukan request. Nomor SJ diambil langsung dari SJ yang dibuat Finance saat approve. Setelah barang keluar/terkirim, Admin Out klik Tandai Terkirim; baru setelah itu request hilang dari list ini dan masuk Riwayat Terkirim dengan nomor SJ tersebut.">
+        <Section heading={embeddedView ? "Admin Out — List Kirim" : "3. Admin Out — List Kirim"} caption="Cari nomor NS dan periksa nomor SJ dari Finance. Setelah barang keluar, klik Tandai Terkirim untuk memindahkan pengajuan ke Riwayat Terkirim. Pengajuan yang masih menunggu persetujuan belum bisa ditandai.">
           {banner(adminBanner)}
           <div style={rowFlex}>
             <div style={{ flex: "1 1 320px", maxWidth: 420 }}>
@@ -739,6 +739,29 @@ export default function App() {
     );
   }
 
+  const syncIndicator = (
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }} data-testid="sync-status">
+      <span style={{ width: 8, height: 8, borderRadius: 999, display: "inline-block", background: syncStatus === "ok" ? "#1a7f37" : syncStatus === "error" ? "#cf222e" : "#9a6700" }} />
+      <span style={small}>
+        {syncStatus === "loading" ? "Menghubungkan ke server..." : syncStatus === "error" ? "Live Sync terputus · mencoba lagi otomatis" : "Live Sync aktif" + (lastSync !== "" ? " · Terakhir update " + lastSync + " WIB" : "")}
+        {saving ? " · Menyimpan..." : ""}
+      </span>
+    </div>
+  );
+
+  if (embeddedView) {
+    const sections = { sales: salesView, finance: financeView, admin: adminView };
+    return (
+      <Page>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          {syncIndicator}
+          <span style={small}>Data simulasi</span>
+        </div>
+        {sections[embeddedView]()}
+      </Page>
+    );
+  }
+
   const adminCount = data.reqs.filter((r: Request) => !r.terkirim).length;
   const pendingFin = data.reqs.filter((r: Request) => !r.financeOk && !r.terkirim).length;
 
@@ -758,13 +781,7 @@ export default function App() {
             { value: "admin", label: "3. Admin Out — List Kirim", count: adminCount },
           ]}
         />
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }} data-testid="sync-status">
-          <span style={{ width: 8, height: 8, borderRadius: 999, display: "inline-block", background: syncStatus === "ok" ? "#1a7f37" : syncStatus === "error" ? "#cf222e" : "#9a6700" }} />
-          <span style={small}>
-            {syncStatus === "loading" ? "Menghubungkan ke server..." : syncStatus === "error" ? "Live Sync terputus · mencoba lagi otomatis" : "Live Sync aktif" + (lastSync !== "" ? " · Terakhir update " + lastSync + " WIB" : "")}
-            {saving ? " · Menyimpan..." : ""}
-          </span>
-        </div>
+        {syncIndicator}
         <Text>
           <span style={small}>
             Alur: Sales request kirim (input No NS, Qty, alamat, pilih metode pengiriman) → request masuk ke Finance → request muncul di List Kirim Admin Out dengan status Belum Finance Approve → Finance memasukkan Nomor SJ lalu ceklis Approve, status menjadi Finance Approve → Admin Out melihat nomor SJ tersebut di list → setelah barang keluar/terkirim, Admin Out klik Tandai Terkirim → request hilang dari List Kirim dan masuk Riwayat Terkirim. Selama belum ditandai Terkirim, request tetap di list. Data tersimpan di server bersama: perubahan dari pengguna atau perangkat lain otomatis muncul dalam beberapa detik tanpa perlu memuat ulang.

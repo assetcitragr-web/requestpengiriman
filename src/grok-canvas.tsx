@@ -28,10 +28,10 @@ export function Page(props: { width?: string; title?: string; summary?: string; 
   return (
     <div style={{ minHeight: "100vh", background: C.page, color: C.text, fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif", fontSize: 14 }}>
       <div style={{ maxWidth: 1400, margin: "0 auto", padding: "24px 20px 60px", display: "flex", flexDirection: "column", gap: 16 }}>
-        <header>
+        {props.title && <header>
           <h1 style={{ margin: 0, fontSize: 24 }}>{props.title}</h1>
           {props.summary ? <p style={{ margin: "8px 0 0", color: C.secondary, lineHeight: 1.5 }}>{props.summary}</p> : null}
-        </header>
+        </header>}
         {props.children}
       </div>
     </div>
