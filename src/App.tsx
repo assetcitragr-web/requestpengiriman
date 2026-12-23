@@ -1,180 +1,85 @@
+import { useEffect, useRef } from "react";
 import { Page, Section, Text, Table, Button, Input, Segmented, Status, Callout, useState, useGrokTheme } from "./grok-canvas";
 import type { CSSProperties, ReactNode, ChangeEvent, KeyboardEvent } from "./grok-canvas";
 
-type View = "sales" | "finance" | "admin";
-type Metode = "Driver Kantor" | "Pick Up" | "Ekspedisi" | "Lalamove";
-type Subsidi = "Subsidi" | "Non-subsidi";
-type Bayar = "COD" | "TF" | "-";
-
-interface NS {
-  noNs: string;
-  customer: string;
-  sales: string;
-  produk: string;
-  kategori: "F&B" | "Lainnya";
-  qtySpk: number;
-  qtyPacking: number;
-  qtySudahKirim: number;
-  adaOngkir: boolean;
-  manual?: boolean;
-}
-
-interface ReqLine {
-  noNs: string;
-  qty: number;
-  parsialKe?: number;
-}
-
-interface Request {
-  noReq: string;
-  waktu: string;
-  customer: string;
-  sales: string;
-  lines: ReqLine[];
-  metode: Metode;
-  ekspedisi: string;
-  bayar: Bayar;
-  penerima: string;
-  alamat: string;
-  kontak: string;
-  isUrgent: boolean;
-  urgentNote?: string;
-  subsidi?: Subsidi;
-  nominalSubsidi?: number;
-  parsialKe?: number;
-  financeOk: boolean;
-  financePic: string;
-  financeAt: string;
-  siapAt: string;
-  noSj: string;
-  terkirim: boolean;
-  waktuKirim: string;
-}
-
-interface Data {
-  ns: NS[];
-  reqs: Request[];
-  nextReq: number;
-}
-
-interface Banner {
-  tone: "success" | "warning" | "info";
-  text: string;
-}
-
-const CUSTOMERS: string[] = ["PT Kopi Nusantara Sejahtera", "CV Roti Makmur Jaya", "PT Estetika Kemasan Indo"];
-
-const INIT: Data = {
-  ns: [
-    { noNs: "NS-2612-0141", customer: CUSTOMERS[0], sales: "Rina", produk: "Paper Cup 12oz Custom", kategori: "F&B", qtySpk: 2000, qtyPacking: 2000, qtySudahKirim: 500, adaOngkir: true },
-    { noNs: "NS-2612-0142", customer: CUSTOMERS[0], sales: "Rina", produk: "Cup Sleeve Kraft", kategori: "F&B", qtySpk: 2000, qtyPacking: 1500, qtySudahKirim: 0, adaOngkir: false },
-    { noNs: "NS-2612-0145", customer: CUSTOMERS[0], sales: "Rina", produk: "Box Takeaway 2-Cup", kategori: "F&B", qtySpk: 1000, qtyPacking: 400, qtySudahKirim: 0, adaOngkir: false },
-    { noNs: "NS-2612-0148", customer: CUSTOMERS[1], sales: "Budi", produk: "Dus Kue 20x20 Laminasi", kategori: "F&B", qtySpk: 1500, qtyPacking: 1500, qtySudahKirim: 0, adaOngkir: false },
-    { noNs: "NS-2612-0149", customer: CUSTOMERS[1], sales: "Budi", produk: "Stiker Segel Vinyl", kategori: "Lainnya", qtySpk: 3000, qtyPacking: 3000, qtySudahKirim: 0, adaOngkir: true },
-    { noNs: "NS-2612-0152", customer: CUSTOMERS[2], sales: "Dina", produk: "Hardbox Hampers Magnetic", kategori: "Lainnya", qtySpk: 500, qtyPacking: 300, qtySudahKirim: 0, adaOngkir: true },
-    { noNs: "NS-2612-0153", customer: CUSTOMERS[2], sales: "Dina", produk: "Paperbag Art Carton", kategori: "Lainnya", qtySpk: 500, qtyPacking: 500, qtySudahKirim: 0, adaOngkir: false },
-  ],
-  reqs: [
-    { noReq: "REQ-2612-001", waktu: "17 Des 2026 09.10 WIB", customer: CUSTOMERS[0], sales: "Rina", lines: [{ noNs: "NS-2612-0141", qty: 500 }], metode: "Driver Kantor", ekspedisi: "", bayar: "-", penerima: "Dewi (PT Kopi Nusantara Sejahtera)", alamat: "Jl. Raya Bogor KM 28, Ciracas, Jakarta Timur", kontak: "0812-3456-7890", isUrgent: false, financeOk: true, financePic: "Finance", financeAt: "17 Des 2026 10.02 WIB", siapAt: "17 Des 2026 10.02 WIB", noSj: "SJ-2612-001", terkirim: true, waktuKirim: "17 Des 2026 15.40 WIB" },
-    { noReq: "REQ-2612-002", waktu: "17 Des 2026 13.25 WIB", customer: CUSTOMERS[1], sales: "Budi", lines: [{ noNs: "NS-2612-0148", qty: 1500 }, { noNs: "NS-2612-0149", qty: 3000 }], metode: "Ekspedisi", ekspedisi: "JNE", bayar: "TF", penerima: "Hendra (CV Roti Makmur Jaya)", alamat: "Jl. Industri Raya No. 12, Cikarang Barat, Bekasi", kontak: "0813-2222-1456", isUrgent: false, financeOk: false, financePic: "", financeAt: "", siapAt: "17 Des 2026 13.25 WIB", noSj: "", terkirim: false, waktuKirim: "" },
-    { noReq: "REQ-2612-003", waktu: "17 Des 2026 14.05 WIB", customer: CUSTOMERS[2], sales: "Dina", lines: [{ noNs: "NS-2612-0152", qty: 500 }], metode: "Driver Kantor", ekspedisi: "", bayar: "-", penerima: "Sari (PT Estetika Kemasan Indo)", alamat: "Jl. TB Simatupang No. 8, Cilandak, Jakarta Selatan", kontak: "0857-9988-1122", isUrgent: true, urgentNote: "Target kirim hari ini maks 16:00 WIB", financeOk: true, financePic: "Finance", financeAt: "17 Des 2026 15.10 WIB", siapAt: "", noSj: "SJ-2612-002", terkirim: false, waktuKirim: "" },
-    { noReq: "REQ-2612-004", waktu: "17 Des 2026 14.30 WIB", customer: CUSTOMERS[2], sales: "Dina", lines: [{ noNs: "NS-2612-0153", qty: 200 }], metode: "Pick Up", ekspedisi: "", bayar: "-", penerima: "Sari (PT Estetika Kemasan Indo)", alamat: "", kontak: "0857-9988-1122", isUrgent: false, financeOk: true, financePic: "Finance", financeAt: "17 Des 2026 15.12 WIB", siapAt: "17 Des 2026 15.12 WIB", noSj: "SJ-2612-003", terkirim: false, waktuKirim: "" },
-  ],
-  nextReq: 5,
-};
-
-function clone(d: Data): Data {
-  return {
-    ns: d.ns.map((n: NS) => ({ ...n })),
-    reqs: d.reqs.map((r: Request) => ({ ...r, lines: r.lines.map((l: ReqLine) => ({ ...l })) })),
-    nextReq: d.nextReq,
-  };
-}
-
-function fmt(n: number): string {
-  return n.toLocaleString("id-ID");
-}
-
-function pad3(n: number): string {
-  return String(n).padStart(3, "0");
-}
-
-function nowLabel(): string {
-  const d = new Date();
-  const s = d.toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-  return s + " WIB";
-}
-
-function findNs(d: Data, no: string): NS | undefined {
-  return d.ns.find((n: NS) => n.noNs === no);
-}
-
-function sisaSiap(n: NS): number {
-  return Math.max(0, n.qtyPacking - n.qtySudahKirim);
-}
-
-function sisaSpk(n: NS): number {
-  return Math.max(0, n.qtySpk - n.qtySudahKirim);
-}
-
-function inOpenReq(d: Data, no: string): number {
-  let t = 0;
-  d.reqs.forEach((r: Request) => {
-    if (r.terkirim) return;
-    r.lines.forEach((l: ReqLine) => {
-      if (l.noNs === no) t += l.qty;
-    });
-  });
-  return t;
-}
-
-function manualNs(no: string): NS {
-  return { noNs: no, customer: "Diinput manual", sales: "—", produk: "Tidak ada di data simulasi", kategori: "Lainnya", qtySpk: 0, qtyPacking: 0, qtySudahKirim: 0, adaOngkir: false, manual: true };
-}
-
-function labelParsial(d: Data, l: ReqLine): string {
-  const n = findNs(d, l.noNs);
-  if (n === undefined) return "";
-  return l.qty < n.qtySpk ? "Parsial" : "Penuh";
-}
-
-function validSeq(v: string | undefined): boolean {
-  if (v === undefined) return false;
-  const s = v.trim();
-  if (s === "") return false;
-  const n = Number(s);
-  return Number.isInteger(n) && n > 0;
-}
-
-function subsidiLabel(r: Request): string {
-  if (r.metode !== "Lalamove" || r.subsidi === undefined) return "";
-  if (r.subsidi === "Subsidi") return "Subsidi" + (r.nominalSubsidi !== undefined ? " Rp " + r.nominalSubsidi.toLocaleString("id-ID") : "");
-  return "Non-subsidi";
-}
-
-function metodeLabel(m: Metode, eks: string): string {
-  return m === "Ekspedisi" && eks !== "" ? "Ekspedisi — " + eks : m;
-}
-
-function bayarLabel(b: Bayar): string {
-  return b === "-" ? "—" : b;
-}
-
-function uniq(xs: string[]): string[] {
-  const out: string[] = [];
-  xs.forEach((x: string) => {
-    if (!out.includes(x)) out.push(x);
-  });
-  return out;
-}
-
-function priorityFirst<T>(items: T[], isTop: (x: T) => boolean): T[] {
-  return items.filter((x: T) => isTop(x)).concat(items.filter((x: T) => !isTop(x)));
-}
+import {
+  INIT, clone, fmt, pad3, nowLabel, findNs, sisaSiap, sisaSpk, inOpenReq, manualNs, labelParsial, validSeq,
+  subsidiLabel, metodeLabel, bayarLabel, uniq, priorityFirst,
+} from "../shared/model";
+import type { View, Metode, Subsidi, Bayar, NS, ReqLine, Request, Data, Banner } from "../shared/model";
 
 export default function App() {
   const theme = useGrokTheme();
   const [data, setData] = useState<Data>(() => clone(INIT));
+
+  // ---------- Shared backend sync (Vercel Blob via /api/requests) ----------
+  const [syncStatus, setSyncStatus] = useState<"loading" | "ok" | "error">("loading");
+  const [lastSync, setLastSync] = useState<string>("");
+  const [saving, setSaving] = useState<boolean>(false);
+  const versionRef = useRef<number>(-1);
+  const busyRef = useRef<boolean>(false);
+
+  function applyServer(j: any): void {
+    if (j === null || typeof j !== "object" || !Array.isArray(j.requests)) return;
+    const v = typeof j.version === "number" ? j.version : -1;
+    // Only replace shared data; form inputs live in their own state and are never touched by sync.
+    if (v !== versionRef.current) {
+      versionRef.current = v;
+      setData({ ns: Array.isArray(j.ns) ? j.ns : clone(INIT).ns, reqs: j.requests, nextReq: typeof j.nextReq === "number" ? j.nextReq : 1 });
+    }
+    setSyncStatus("ok");
+    setLastSync(new Date().toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+  }
+
+  async function refresh(): Promise<void> {
+    if (busyRef.current) return;
+    try {
+      const res = await fetch("/api/requests", { cache: "no-store" });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j?.error ?? "Gagal memuat data");
+      applyServer(j);
+    } catch {
+      setSyncStatus("error");
+    }
+  }
+
+  async function mutate(body: Record<string, unknown>): Promise<{ ok: boolean; j: any }> {
+    busyRef.current = true;
+    setSaving(true);
+    try {
+      const res = await fetch("/api/requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
+      const j = await res.json();
+      applyServer(j);
+      return { ok: res.ok && j?.ok === true, j };
+    } catch {
+      setSyncStatus("error");
+      return { ok: false, j: { error: "Tidak bisa terhubung ke server. Periksa koneksi lalu coba lagi." } };
+    } finally {
+      busyRef.current = false;
+      setSaving(false);
+    }
+  }
+
+  useEffect(() => {
+    void refresh();
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 2500);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    const onFocus = () => {
+      void refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onFocus);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [view, setView] = useState<View>("sales");
 
   // Sales form state
@@ -375,7 +280,8 @@ export default function App() {
     return "";
   }
 
-  function submitRequest(): void {
+  async function submitRequest(): Promise<void> {
+    if (saving) return;
     if (selNs.length === 0) {
       setSalesBanner({ tone: "warning", text: draftNs.length === 0 ? "Cari dan tambahkan minimal 1 No NS terlebih dahulu." : "Centang minimal 1 No NS di Daftar NS untuk Pengajuan." });
       return;
@@ -409,40 +315,23 @@ export default function App() {
       setSalesBanner({ tone: "warning", text: "Isi angka Parsial ke- (bilangan bulat lebih dari 0) pada: " + badParsial.map((n: NS) => n.noNs).join(", ") + "." });
       return;
     }
-    const d = clone(data);
-    selNs.forEach((n: NS) => {
-      if (findNs(d, n.noNs) !== undefined) return;
-      const q = Number(qtyOf(n));
-      d.ns.push({ ...n, qtySpk: q, qtyPacking: 0 });
-    });
-    const noReq = "REQ-2612-" + pad3(d.nextReq);
-    d.nextReq += 1;
-    const bayar: Bayar = metode === "Ekspedisi" ? bayarEks : "-";
-    d.reqs.push({
-      noReq,
-      waktu: nowLabel(),
-      customer: uniq(selNs.map((n: NS) => n.customer)).join(", "),
-      sales: uniq(selNs.map((n: NS) => n.sales)).join(", "),
+    const res = await mutate({
+      action: "create",
       lines: selNs.map((n: NS) => (parsialOn[n.noNs] === true ? { noNs: n.noNs, qty: Number(qtyOf(n)), parsialKe: Number(parsialKe[n.noNs]) } : { noNs: n.noNs, qty: Number(qtyOf(n)) })),
       metode,
       ekspedisi: metode === "Ekspedisi" ? ekspedisi.trim() : "",
-      bayar,
-      penerima: "",
+      bayar: metode === "Ekspedisi" ? bayarEks : "-",
       alamat: metode === "Pick Up" ? "" : alamat.trim(),
-      kontak: "",
       isUrgent: urgent,
-      urgentNote: urgent && urgentNote.trim() !== "" ? urgentNote.trim() : undefined,
-      subsidi: metode === "Lalamove" && subsidi !== "" ? subsidi : undefined,
+      urgentNote: urgent ? urgentNote.trim() : "",
+      subsidi: metode === "Lalamove" ? subsidi : "",
       nominalSubsidi: metode === "Lalamove" && subsidi === "Subsidi" ? Number(nominalSubsidi.trim()) : undefined,
-      financeOk: false,
-      financePic: "",
-      financeAt: "",
-      siapAt: "",
-      noSj: "",
-      terkirim: false,
-      waktuKirim: "",
     });
-    setData(d);
+    if (!res.ok) {
+      setSalesBanner({ tone: "warning", text: String(res.j?.error ?? "Request gagal disimpan. Coba lagi.") });
+      return;
+    }
+    const noReq = String(res.j.noReq);
     setManualDraft([]);
     setDraft([]);
     setSelected({});
@@ -649,7 +538,8 @@ export default function App() {
   }
 
   // ---------- FINANCE ----------
-  function approve(noReq: string): void {
+  async function approve(noReq: string): Promise<void> {
+    if (saving) return;
     const sj = (finSjInput[noReq] === undefined ? "" : finSjInput[noReq]).trim();
     if (sj === "") {
       setFinSjError((p: Record<string, string>) => ({ ...p, [noReq]: "Nomor SJ wajib diisi sebelum Ceklis Approve." }));
@@ -662,15 +552,14 @@ export default function App() {
       setFinBanner({ tone: "warning", text: "Nomor SJ " + sj + " sudah dipakai oleh " + dup.noReq + ". Gunakan nomor SJ lain." });
       return;
     }
-    const d = clone(data);
-    const r = d.reqs.find((x: Request) => x.noReq === noReq);
-    if (r === undefined || r.financeOk) return;
+    const res = await mutate({ action: "approve", noReq, noSj: sj });
+    if (!res.ok) {
+      const msg = String(res.j?.error ?? "Approve gagal disimpan. Coba lagi.");
+      setFinSjError((p: Record<string, string>) => ({ ...p, [noReq]: msg }));
+      setFinBanner({ tone: "warning", text: msg });
+      return;
+    }
     const waktu = nowLabel();
-    r.financeOk = true;
-    r.financePic = "Finance";
-    r.financeAt = waktu;
-    r.noSj = sj;
-    setData(d);
     setFinSjInput((p: Record<string, string>) => ({ ...p, [noReq]: "" }));
     setFinSjError((p: Record<string, string>) => ({ ...p, [noReq]: "" }));
     setFinBanner({ tone: "success", text: noReq + " di-approve oleh Finance (" + waktu + ") dengan Nomor SJ " + sj + ". Nomor SJ ini diteruskan ke List Kirim Admin Out; status request berubah menjadi Finance Approve dan Admin Out bisa menandai terkirim." });
@@ -727,18 +616,16 @@ export default function App() {
   }
 
   // ---------- ADMIN OUT ----------
-  function markShipped(noReq: string): void {
-    const d = clone(data);
-    const r = d.reqs.find((x: Request) => x.noReq === noReq);
-    if (r === undefined || r.terkirim || !r.financeOk || r.noSj === "") return;
-    const waktu = nowLabel();
-    r.terkirim = true;
-    r.waktuKirim = waktu;
-    r.lines.forEach((l: ReqLine) => {
-      const n = findNs(d, l.noNs);
-      if (n !== undefined) n.qtySudahKirim += l.qty;
-    });
-    setData(d);
+  async function markShipped(noReq: string): Promise<void> {
+    if (saving) return;
+    const res = await mutate({ action: "ship", noReq });
+    if (!res.ok) {
+      setAdminBanner({ tone: "warning", text: String(res.j?.error ?? "Gagal menandai Terkirim. Coba lagi.") });
+      return;
+    }
+    const r = (res.j.requests as Request[]).find((x: Request) => x.noReq === noReq);
+    if (r === undefined) return;
+    const waktu = r.waktuKirim;
     setAdminBanner({ tone: "success", text: noReq + " ditandai Terkirim dengan nomor SJ " + r.noSj + " (SJ dari Finance) pada " + waktu + ". Keluar dari List Kirim dan masuk ke Riwayat Terkirim." });
   }
 
@@ -833,9 +720,16 @@ export default function App() {
             { value: "admin", label: "3. Admin Out — List Kirim", count: adminCount },
           ]}
         />
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }} data-testid="sync-status">
+          <span style={{ width: 8, height: 8, borderRadius: 999, display: "inline-block", background: syncStatus === "ok" ? "#1a7f37" : syncStatus === "error" ? "#cf222e" : "#9a6700" }} />
+          <span style={small}>
+            {syncStatus === "loading" ? "Menghubungkan ke server..." : syncStatus === "error" ? "Live Sync terputus · mencoba lagi otomatis" : "Live Sync aktif" + (lastSync !== "" ? " · Terakhir update " + lastSync + " WIB" : "")}
+            {saving ? " · Menyimpan..." : ""}
+          </span>
+        </div>
         <Text>
           <span style={small}>
-            Alur: Sales request kirim (input No NS, Qty, alamat, pilih metode pengiriman) → request masuk ke Finance → request muncul di List Kirim Admin Out dengan status Belum Finance Approve → Finance memasukkan Nomor SJ lalu ceklis Approve, status menjadi Finance Approve → Admin Out melihat nomor SJ tersebut di list → setelah barang keluar/terkirim, Admin Out klik Tandai Terkirim → request hilang dari List Kirim dan masuk Riwayat Terkirim. Selama belum ditandai Terkirim, request tetap di list. Perubahan hanya tersimpan selama halaman terbuka; muat ulang untuk kembali ke data simulasi awal.
+            Alur: Sales request kirim (input No NS, Qty, alamat, pilih metode pengiriman) → request masuk ke Finance → request muncul di List Kirim Admin Out dengan status Belum Finance Approve → Finance memasukkan Nomor SJ lalu ceklis Approve, status menjadi Finance Approve → Admin Out melihat nomor SJ tersebut di list → setelah barang keluar/terkirim, Admin Out klik Tandai Terkirim → request hilang dari List Kirim dan masuk Riwayat Terkirim. Selama belum ditandai Terkirim, request tetap di list. Data tersimpan di server bersama: perubahan dari pengguna atau perangkat lain otomatis muncul dalam beberapa detik tanpa perlu memuat ulang.
           </span>
         </Text>
       </Section>

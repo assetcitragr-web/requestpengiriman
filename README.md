@@ -17,6 +17,8 @@ Untuk membangun versi produksi:
 npm run build
 ```
 
-## Penyimpanan data
+## Penyimpanan data dan sinkronisasi
 
-Data hanya disimpan di memori browser. Semua perubahan akan hilang dan kembali ke data awal saat halaman dimuat ulang.
+Data request disimpan bersama di Vercel Blob melalui API `/api/requests`. Perubahan dari pengguna atau perangkat lain muncul otomatis dalam beberapa detik.
+
+Di Vercel, hubungkan Blob store ke project ini agar environment variable `BLOB_READ_WRITE_TOKEN` tersedia. Tanpa token itu, API tidak bisa membaca atau menulis data bersama.

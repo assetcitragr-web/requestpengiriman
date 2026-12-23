@@ -1,0 +1,10 @@
+node_modules
+dist
+*.png
+*.txt
+b64_*
+upload.json
+App.before-*.tsx
+canvas*.tsx
+test*.mjs
+.vercel
