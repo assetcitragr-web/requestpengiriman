@@ -18,7 +18,10 @@ dc config --quiet
 [[ $(dc config --services) == backend ]] || fail "Periksa nama service."
 image=$(RELEASE="$tag" dc config --images)
 [[ $image == */printhink-$app:"$tag" ]] || fail "Image tujuan tidak sesuai."
-active=$(dc ps -aq backend)
+# The project has one service. Some Compose versions reject a service
+# argument to ps before the first container exists.
+active=$(dc ps -aq)
+[[ $active != *$'\n'* ]] || fail "Ada beberapa container. Periksa docker compose ps -a sebelum rilis."
 if [[ $mode == install ]]; then
   [[ -z $active ]] || fail "Container sudah ada. Gunakan update."
 else
