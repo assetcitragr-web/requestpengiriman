@@ -62,13 +62,16 @@ export function Text(props: { children?: ReactNode }) {
 }
 
 export function Table(props: { columns: string[]; rows: ReactNode[][]; align?: string[] }) {
+  // Keep the Hapus column visible on the right even when a wide table scrolls horizontally.
+  const stickyLast = props.columns.length > 0 && props.columns[props.columns.length - 1] === "Hapus";
+  const stickyStyle: CSSProperties = { position: "sticky", right: 0, zIndex: 1, boxShadow: "-4px 0 6px -4px rgba(0,0,0,0.18)" };
   return (
     <div style={{ overflowX: "auto", border: "1px solid " + C.border, borderRadius: 8 }}>
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
         <thead>
           <tr>
             {props.columns.map((c: string, i: number) => (
-              <th key={i} style={{ textAlign: "left", padding: "8px 10px", background: "#f6f8fa", borderBottom: "1px solid " + C.border, fontWeight: 600, whiteSpace: "nowrap" }}>{c}</th>
+              <th key={i} style={{ textAlign: "left", padding: "8px 10px", background: "#f6f8fa", borderBottom: "1px solid " + C.border, fontWeight: 600, whiteSpace: "nowrap", ...(stickyLast && i === props.columns.length - 1 ? stickyStyle : {}) }}>{c}</th>
             ))}
           </tr>
         </thead>
@@ -76,7 +79,7 @@ export function Table(props: { columns: string[]; rows: ReactNode[][]; align?: s
           {props.rows.map((row: ReactNode[], ri: number) => (
             <tr key={ri}>
               {row.map((cell: ReactNode, ci: number) => (
-                <td key={ci} style={{ padding: "8px 10px", borderBottom: ri === props.rows.length - 1 ? "none" : "1px solid " + C.subtle, verticalAlign: "top" }}>{cell}</td>
+                <td key={ci} style={{ padding: "8px 10px", borderBottom: ri === props.rows.length - 1 ? "none" : "1px solid " + C.subtle, verticalAlign: "top", ...(stickyLast && ci === row.length - 1 ? { ...stickyStyle, background: C.bg } : {}) }}>{cell}</td>
               ))}
             </tr>
           ))}

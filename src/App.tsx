@@ -403,6 +403,7 @@ export default function App() {
       nsLines(r.lines),
       <div style={cellBox}><span>{metodeLabel(r.metode, r.ekspedisi)}</span>{r.metode === "Ekspedisi" ? <span style={small}>Bayar ongkir: {bayarLabel(r.bayar)}</span> : null}{subsidiLabel(r) !== "" ? <span style={small}>{subsidiLabel(r)}</span> : null}</div>,
       statusReq(r),
+      deleteControl(r.noReq, "sales", setSalesBanner),
     ]);
 
     const methods: Metode[] = ["Driver Kantor", "Pick Up", "Ekspedisi", "Lalamove"];
@@ -534,8 +535,8 @@ export default function App() {
           {banner(salesBanner)}
         </Section>
 
-        <Section heading="Daftar Pengajuan Sales" caption="Alur status: Menunggu Finance → Menunggu Kirim (List Kirim Admin Out) → Terkirim (setelah Admin Out klik Tandai Terkirim). Pengajuan URGENT yang masih berjalan tampil paling atas.">
-          <Table columns={["No Request", "Customer", "Sales", "No NS · Customer · Produk · Qty Request", "Metode Kirim", "Status"]} rows={reqRows} />
+        <Section heading="Daftar Pengajuan Sales" caption="Alur status: Menunggu Finance → Menunggu Kirim (List Kirim Admin Out) → Terkirim (setelah Admin Out klik Tandai Terkirim). Pengajuan URGENT yang masih berjalan tampil paling atas. Request yang salah diajukan bisa dihapus lewat tombol Hapus.">
+          <Table columns={["No Request", "Customer", "Sales", "No NS · Customer · Produk · Qty Request", "Metode Kirim", "Status", "Hapus"]} rows={reqRows} />
         </Section>
       </>
     );
@@ -640,12 +641,10 @@ export default function App() {
     }
     if (deleteAsk === key) {
       return (
-        <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 120 }}>
-          <span style={small}>Hapus {noReq}?</span>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <Button label="Ya, Hapus" variant="primary" disabled={deleting !== null} onClick={() => deleteRequest(noReq, setBanner)} />
-            <Button label="Batal" variant="quiet" onClick={() => setDeleteAsk(null)} />
-          </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 110, width: 110 }}>
+          <span style={{ ...small, whiteSpace: "nowrap" }}>Hapus {noReq}?</span>
+          <Button label="Ya, Hapus" variant="primary" disabled={deleting !== null} onClick={() => deleteRequest(noReq, setBanner)} />
+          <Button label="Batal" variant="quiet" onClick={() => setDeleteAsk(null)} />
         </div>
       );
     }
