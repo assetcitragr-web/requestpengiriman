@@ -16,6 +16,16 @@ unset RELEASE IMAGE_REGISTRY WEB_PORT COMPOSE_PROJECT_NAME
 dc() { docker compose --env-file .env.vps -f compose.yaml -f deploy/compose.registry.yaml "$@"; }
 dc config --quiet
 [[ $(dc config --services) == backend ]] || fail "Periksa nama service."
+port=$(dc config --format json | python3 -c '
+import json, sys
+service = json.load(sys.stdin)["services"]["backend"]
+env = service["environment"]
+if service.get("network_mode") != "host" or env.get("HOST") != "127.0.0.1" or service.get("ports"):
+    sys.exit("Gunakan compose.yaml terbaru dengan network_mode host dan HOST=127.0.0.1.")
+port = int(env["PORT"])
+if not 1024 <= port <= 65535 or port in (5432, 6432):
+    sys.exit("WEB_PORT tidak valid.")
+print(port)')
 image=$(RELEASE="$tag" dc config --images)
 [[ $image == */printhink-$app:"$tag" ]] || fail "Image tujuan tidak sesuai."
 # The project has one service. Some Compose versions reject a service
@@ -32,8 +42,8 @@ RELEASE="$tag" dc pull backend
 RELEASE="$tag" dc run --rm -T --no-deps backend node --env-file=/app/.env.vps --input-type=module <<'JS'
 import pg from 'pg'
 const url = new URL(process.env.DATABASE_URL)
-if (url.hostname !== 'host.docker.internal' || url.port !== '6432' || url.pathname !== '/printhink_requestpengiriman' || url.username !== 'app_requestpengiriman')
-  throw Error('Periksa DATABASE_URL untuk requestpengiriman')
+if (url.hostname !== '127.0.0.1' || url.port !== '5432' || url.pathname !== '/printhink_requestpengiriman' || url.username !== 'app_requestpengiriman')
+  throw Error('Periksa DATABASE_URL untuk requestpengiriman. Gunakan 127.0.0.1:5432.')
 const client = new pg.Client({ connectionString: url.href, connectionTimeoutMillis: 5000 })
 await client.connect()
 try {
@@ -43,17 +53,24 @@ try {
 JS
 
 if [[ $mode != install ]]; then
-  net=$(dc config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["networks"]["default"]["name"])')
   mkdir -p "/home/sistem/backups/$app"
   backup=$(mktemp -d "/home/sistem/backups/$app/$(date +%Y%m%d-%H%M%S)-XXXXXX")
   echo "Cadangan $backup"
   cp .env.vps compose.yaml deploy/compose.registry.yaml "$backup/"
   mkdir "$backup/pg"
   docker inspect -f '{{.Config.Image}}' "$active" | tee "$backup/image.txt"
-  echo "Masukkan sandi asli PostgreSQL app_$app untuk pg_dump."
-  docker run --rm -it --network "$net" --add-host host.docker.internal:host-gateway \
+  # Send the decoded password over stdin, never in Docker arguments or backup logs.
+  RELEASE="$tag" dc run --rm -T --no-deps backend node --env-file=/app/.env.vps -e '
+    const password = decodeURIComponent(new URL(process.env.DATABASE_URL).password)
+    if (!password || /[\r\n]/.test(password)) throw Error("Sandi database tidak valid")
+    process.stdout.write(password + "\n")' |
+  docker run --rm -i --network host \
     --user "$(id -u):$(id -g)" --mount "type=bind,src=$backup/pg,dst=/dump" \
-    postgres:16-alpine pg_dump -h host.docker.internal -p 6432 -U "app_$app" -W -Fc -d "printhink_$app" -f /dump/database.dump.partial
+    --entrypoint sh postgres:16-alpine -ec '
+      IFS= read -r PGPASSWORD
+      export PGPASSWORD
+      exec pg_dump -h 127.0.0.1 -p 5432 -U "$1" -w -Fc -d "$2" -f /dump/database.dump.partial
+    ' sh "app_$app" "printhink_$app"
   docker run --rm --user "$(id -u):$(id -g)" --mount "type=bind,src=$backup/pg,dst=/dump,readonly" \
     postgres:16-alpine pg_restore -l /dump/database.dump.partial >/dev/null
   mv "$backup/pg/database.dump.partial" "$backup/database.dump"
@@ -74,7 +91,5 @@ trap - EXIT
 dc up -d --no-build --force-recreate --wait --wait-timeout 120 backend
 dc ps
 [[ $(docker inspect -f '{{.Config.Image}}' "$(dc ps -q backend)") == "$image" ]] || fail "Image aktif salah."
-address=$(dc port backend 3001)
-[[ $address == 127.0.0.1:* ]] || fail "Periksa binding loopback."
-curl -fsS --max-time 10 "http://$address/api/health"
+curl -fsS --max-time 10 "http://127.0.0.1:$port/api/health"
 echo

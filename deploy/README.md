@@ -7,9 +7,11 @@ Gunakan branch **live**. Build di Windows dan push image bertag ke registry. VPS
 | Folder VPS | `/home/sistem/requestpengiriman` |
 | Image | `docker.printhink.id/printhink-requestpengiriman:TAG` |
 | Service | `backend`, termasuk UI dan API, Node.js 24 |
-| Port | `127.0.0.1:5173` → `3001` dalam container |
-| PostgreSQL 16 di host | `host.docker.internal:6432`, database `printhink_requestpengiriman`, role `app_requestpengiriman` |
+| Port | `127.0.0.1:5173` (jaringan host Linux) |
+| PostgreSQL 16 di host | `127.0.0.1:5432`, database `printhink_requestpengiriman`, role `app_requestpengiriman` |
 | Website Sistem | `GUDANG_REQUEST_ORIGIN=http://127.0.0.1:5173` (default) |
+
+Container memakai jaringan host Linux dan hanya mendengarkan di 127.0.0.1 pada WEB_PORT. Port 5432 menuju PostgreSQL langsung. Pada VPS ini port 6432 dilayani PgBouncer. Pertahankan pengaturan PgBouncer dan firewall aplikasi lain. Jaringan host berbagi akses jaringan VPS, jadi gunakan hanya image tepercaya.
 
 Hanya Sistem Printhink yang memerlukan domain dan HTTPS. Aplikasi ini tidak memakai GCS, folder upload, token Vercel atau data bisnis Sistem. Jangan buka port aplikasi ke internet. API lokal mempercayai proxy Sistem untuk autentikasi.
 
@@ -56,21 +58,25 @@ dc() { docker compose --env-file .env.vps -f compose.yaml -f deploy/compose.regi
 dc config --quiet
 dc config --images
 dc pull backend
-dc run --rm -T --no-deps backend node --env-file=/app/.env.vps -e "require('node:dns').lookup('host.docker.internal',4,(e,ip)=>{if(e)throw e;console.log(ip)})"
-docker network inspect printhink-requestpengiriman_default --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}'
+dc run --rm -T --no-deps backend node --env-file=/app/.env.vps -e '
+  const c = new (require("pg").Client)({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:5000})
+  c.connect().then(()=>c.query("SELECT current_database(), current_user, inet_server_port() AS pg_port"))
+    .then(r=>console.log(r.rows)).catch(e=>{console.error(e.code);process.exitCode=1}).finally(()=>c.end())'
 ```
+
+Jika pemeriksaan berhasil dengan database dan role yang sesuai pada 5432, lewati pembuatan role dan database. Jika sebelumnya deploy berhenti sebelum migrasi, unggah kembali `compose.yaml` ke root aplikasi dan `deploy/release.sh` ke folder deploy. Image 2026.12.23-1 tetap kompatibel. Pada baris DATABASE_URL di .env.vps, ganti hanya `@host.docker.internal:6432/` menjadi `@127.0.0.1:5432/`. Pastikan izin file tetap 640, grup 1000. Jangan menimpa sandi atau mengulang impor.
 
 ## 3. PostgreSQL dan impor opsional
 
-Periksa `pg_lsclusters` dan `sudo ss -lntp | grep ':6432 '`. PostgreSQL harus menerima koneksi dari subnet Compose ke IP host Docker yang muncul di langkah 2. Pertahankan akses aplikasi lain. Gunakan role khusus dengan sandi yang sama seperti DATABASE_URL (masukkan sandi asli saat prompt). Jalankan hanya untuk role dan database yang belum ada.
+Periksa `pg_lsclusters` dan `sudo ss -lntp | grep ':5432 '`. Contoh berikut hanya untuk instalasi kosong. Jika role dan database sudah tersedia, jangan membuatnya lagi. Gunakan sandi asli untuk prompt PostgreSQL dan versi URL-encoded untuk DATABASE_URL.
 
 ```bash
-sudo -u postgres createuser -p 6432 --login --pwprompt app_requestpengiriman
-sudo -u postgres createdb -p 6432 -O app_requestpengiriman printhink_requestpengiriman
-sudo -u postgres psql -p 6432 -d postgres -c 'REVOKE CONNECT ON DATABASE printhink_requestpengiriman FROM PUBLIC' -c 'SHOW hba_file' -c 'SHOW listen_addresses'
+sudo -u postgres createuser -p 5432 --login --pwprompt app_requestpengiriman
+sudo -u postgres createdb -p 5432 -T template0 -O app_requestpengiriman printhink_requestpengiriman
+sudo -u postgres psql -p 5432 -d postgres -c 'REVOKE CONNECT ON DATABASE printhink_requestpengiriman FROM PUBLIC'
 ```
 
-Cadangkan konfigurasi sebelum mengubahnya. Jika akses belum tersedia, tambahkan aturan `host printhink_requestpengiriman app_requestpengiriman SUBNET_COMPOSE scram-sha-256` di pg_hba.conf sebelum aturan umum. Ganti SUBNET_COMPOSE dengan CIDR aktual. Batasi UFW dari subnet itu ke IP host Docker port 6432 saja. Periksa `SELECT line_number,error FROM pg_hba_file_rules WHERE error IS NOT NULL` sebelum reload cluster. Jika listen_addresses perlu berubah, jadwalkan restart karena semua layanan pada cluster terdampak. Periksa kembali subnet jika jaringan dibuat ulang.
+Setelah membuat database baru ulangi pemeriksaan koneksi di langkah 2. Gunakan akses loopback PostgreSQL yang sudah tersedia. Jangan membuka port 5432 atau 6432 ke internet.
 
 **Jika membawa data lama**, hentikan input di sumber lama dan arsipkan snapshot terakhir. Gunakan berkas lama `.data/state.json` atau Blob `printhink-request-pengiriman/versions/v*.json` dengan nomor tertinggi. Format berisi `version`, `updatedAt`, `data.ns`, `data.reqs` dan `data.nextReq`. Untuk hasil GET `/api/requests`, konversi dahulu dengan `jq '{version,updatedAt,data:{ns,reqs:.requests,nextReq}}' ekspor.json > state.json`. Tempatkan snapshot privat di `$PWD/state.json` dengan izin baca untuk grup 1000. Jalankan hanya sebelum start pertama, dalam sesi Bash yang mendefinisikan dc. Impor otomatis menyiapkan tabel dan menolak menimpa data. Tanpa impor, aplikasi memakai data simulasi bawaan.
 
@@ -88,7 +94,7 @@ bash deploy/release.sh install 2026.12.23-1
 curl -fsS http://127.0.0.1:5173/api/health
 ```
 
-Harus terlihat `{"ok":true,"app":"requestpengiriman"}`. Cek data melalui `/api/requests` dari host. Rilis perubahan backend Sistem untuk `/gudang/app-access`, lalu website-sistem untuk `/api/gudang-app/request-pengiriman/`. Login dengan akses Gudang dan buka `/quckirim?tab=request_pengiriman`. Website yang memakai jaringan host dapat memakai default. Jika website memakai bridge, hubungkan container website ke jaringan eksternal `printhink-requestpengiriman_default` pada konfigurasi deploy website dan gunakan `GUDANG_REQUEST_ORIGIN=http://printhink-requestpengiriman:3001`. Pertahankan jaringan saat mengganti image. Periksa akses dari container website. Lihat juga `website-sistem/deploy/gudang/README.md`.
+Harus terlihat `{"ok":true,"app":"requestpengiriman"}`. Cek data melalui `/api/requests` dari host. Rilis perubahan backend Sistem untuk `/gudang/app-access`, lalu website-sistem untuk `/api/gudang-app/request-pengiriman/`. Login dengan akses Gudang dan buka `/quckirim?tab=request_pengiriman`. Website pada host atau container Linux dengan jaringan host dapat memakai origin default. Pastikan Next.js dapat mengakses 127.0.0.1:5173 di VPS. Pada bridge, 127.0.0.1 menunjuk ke container website sendiri. Lihat juga `website-sistem/deploy/gudang/README.md`.
 
 ## 5. Update dan rollback
 
@@ -99,7 +105,7 @@ cd /home/sistem/requestpengiriman
 bash deploy/release.sh update 2026.12.23-2
 ```
 
-[release.sh](release.sh) memeriksa image dan database, menarik tag, lalu mencadangkan env, Compose, nama image aktif dan dump PostgreSQL dalam `/home/sistem/backups/requestpengiriman/`. Masukkan sandi asli `app_requestpengiriman` ketika diminta pg_dump. Backup memakai klien postgres:16-alpine pada jaringan Compose. Sesudah pemeriksaan arsip berhasil, skrip menjalankan migrasi, mengganti RELEASE, membuat ulang service dan memeriksa kesehatan. Simpan backup terenkripsi di luar host dan uji restore pada database terpisah.
+[release.sh](release.sh) memeriksa image dan database, menarik tag, lalu mencadangkan env, Compose, nama image aktif dan dump PostgreSQL dalam `/home/sistem/backups/requestpengiriman/`. Backup memakai klien postgres:16-alpine di jaringan host. Skrip mengirim sandi dari DATABASE_URL melalui stdin ke pg_dump. Prompt sudo untuk mengatur grup file tetap memakai sandi Linux jika diminta. Sesudah pemeriksaan arsip berhasil, skrip menjalankan migrasi, mengganti RELEASE, membuat ulang service dan memeriksa kesehatan. Simpan backup terenkripsi di luar host dan uji restore pada database terpisah.
 
 Jika gagal, periksa `docker compose --env-file .env.vps -f compose.yaml -f deploy/compose.registry.yaml logs --tail=80 backend` tanpa membagikan rahasia. Periksa tag aktif dan isi RELEASE jika kegagalan terjadi setelah pergantian tag. Gunakan tag lama dari image.txt bila skema kompatibel.
 
