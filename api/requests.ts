@@ -6,7 +6,7 @@ import type { Data, NS, ReqLine, Request, Metode, Subsidi, Bayar } from "../shar
 const PATH = "printhink-request-pengiriman/state.json";
 const VPREFIX = "printhink-request-pengiriman/versions/";
 
-interface Stored {
+export interface Stored {
   data: Data;
   updatedAt: string;
   version: number;
@@ -69,16 +69,22 @@ async function writeNewVersion(stored: Stored): Promise<void> {
   await put(vPath(stored.version), JSON.stringify(stored), { access: "private", contentType: "application/json", allowOverwrite: false, addRandomSuffix: false, cacheControlMaxAge: 60 });
 }
 
-async function loadOrSeed(): Promise<{ stored: Stored }> {
-  const cur = await readStored();
+export interface RequestStore {
+  readStored(): Promise<{ stored: Stored | null }>;
+  writeNewVersion(stored: Stored): Promise<void>;
+  pruneOldVersions?(): Promise<void>;
+}
+
+async function loadOrSeed(store: RequestStore): Promise<{ stored: Stored }> {
+  const cur = await store.readStored();
   if (cur.stored !== null) return { stored: cur.stored };
   const seeded: Stored = { data: clone(INIT), updatedAt: new Date().toISOString(), version: 1 };
   try {
-    await writeNewVersion(seeded);
+    await store.writeNewVersion(seeded);
   } catch {
     // Another instance seeded first.
   }
-  const again = await readStored();
+  const again = await store.readStored();
   if (again.stored === null) throw new ApiError(500, "Data awal gagal disimpan.");
   return { stored: again.stored };
 }
@@ -240,12 +246,12 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-async function handleGet(): Promise<Response> {
-  const { stored } = await loadOrSeed();
+async function handleGet(store: RequestStore): Promise<Response> {
+  const { stored } = await loadOrSeed(store);
   return json(payload(stored));
 }
 
-async function handlePost(req: globalThis.Request): Promise<Response> {
+async function handlePost(req: globalThis.Request, store: RequestStore): Promise<Response> {
   let body: any;
   try {
     body = await req.json();
@@ -255,9 +261,8 @@ async function handlePost(req: globalThis.Request): Promise<Response> {
   const action = str(body?.action);
   if (!["create", "approve", "ship", "delete"].includes(action)) return json({ error: "Action tidak dikenal." }, 400);
 
-  let lastWriteError = "";
   for (let attempt = 0; attempt < 8; attempt++) {
-    const { stored } = await loadOrSeed();
+    const { stored } = await loadOrSeed(store);
     const d = clone(stored.data);
     let extra: Record<string, unknown> = {};
     try {
@@ -274,29 +279,31 @@ async function handlePost(req: globalThis.Request): Promise<Response> {
     }
     const next: Stored = { data: d, updatedAt: new Date().toISOString(), version: stored.version + 1 };
     try {
-      await writeNewVersion(next);
-      if (next.version % 10 === 0) await pruneOldVersions();
+      await store.writeNewVersion(next);
+      if (next.version % 10 === 0) await store.pruneOldVersions?.();
       return json(payload(next, { ok: true, action, ...extra }));
     } catch (e) {
       const conflict = /exist|precondition|conflict/i.test(String((e as Error)?.message ?? e));
-      console.error("write failed:", String((e as Error)?.name), String((e as Error)?.message ?? e));
       if (!conflict) throw e;
-      lastWriteError = String((e as Error)?.name) + ": " + String((e as Error)?.message ?? e);
       await sleep(80 + Math.floor(Math.random() * 200));
     }
   }
-  return json({ error: "Data sedang diubah pengguna lain. Coba lagi.", detail: lastWriteError }, 409);
+  return json({ error: "Data sedang diubah pengguna lain. Coba lagi." }, 409);
+}
+
+export async function handleRequest(req: globalThis.Request, store: RequestStore): Promise<Response> {
+  try {
+    if (req.method === "GET" || req.method === "HEAD") return await handleGet(store);
+    if (req.method === "POST") return await handlePost(req, store);
+    return json({ error: "Method tidak didukung." }, 405);
+  } catch (e) {
+    console.error(e);
+    return json({ error: "Terjadi kesalahan server." }, 500);
+  }
 }
 
 export default {
-  async fetch(req: globalThis.Request): Promise<Response> {
-    try {
-      if (req.method === "GET" || req.method === "HEAD") return await handleGet();
-      if (req.method === "POST") return await handlePost(req);
-      return json({ error: "Method tidak didukung." }, 405);
-    } catch (e) {
-      console.error(e);
-      return json({ error: "Terjadi kesalahan server: " + String((e as Error)?.message ?? e) }, 500);
-    }
+  fetch(req: globalThis.Request): Promise<Response> {
+    return handleRequest(req, { readStored, writeNewVersion, pruneOldVersions });
   },
 };

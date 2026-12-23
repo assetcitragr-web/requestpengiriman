@@ -12,7 +12,7 @@ export default function App() {
   const theme = useGrokTheme();
   const [data, setData] = useState<Data>(() => clone(INIT));
 
-  // ---------- Shared backend sync (Vercel Blob via /api/requests) ----------
+  // Relative paths also work when the app is mounted under the Gudang proxy.
   const [syncStatus, setSyncStatus] = useState<"loading" | "ok" | "error">("loading");
   const [lastSync, setLastSync] = useState<string>("");
   const [saving, setSaving] = useState<boolean>(false);
@@ -34,7 +34,7 @@ export default function App() {
   async function refresh(): Promise<void> {
     if (busyRef.current) return;
     try {
-      const res = await fetch("/api/requests", { cache: "no-store" });
+      const res = await fetch("./api/requests", { cache: "no-store" });
       const j = await res.json();
       if (!res.ok) throw new Error(j?.error ?? "Gagal memuat data");
       applyServer(j);
@@ -47,7 +47,7 @@ export default function App() {
     busyRef.current = true;
     setSaving(true);
     try {
-      const res = await fetch("/api/requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
+      const res = await fetch("./api/requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
       const j = await res.json();
       applyServer(j);
       return { ok: res.ok && j?.ok === true, j };
