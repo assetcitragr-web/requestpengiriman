@@ -4,8 +4,12 @@ import { join, extname } from "node:path";
 import { openStore } from "./postgres.js";
 import { serveRequests } from "./api.js";
 
+if (process.env.VPS_ENV_FILE) process.loadEnvFile(process.env.VPS_ENV_FILE);
 const db = await openStore();
-if (process.argv[2] === "--import") {
+if (process.argv[2] === "--migrate") {
+  await db.close();
+  console.log("Skema Request Pengiriman siap.");
+} else if (process.argv[2] === "--import") {
   const source = JSON.parse(await readFile(process.argv[3], "utf8"));
   await db.importState(source);
   await db.close();
@@ -17,6 +21,12 @@ if (process.argv[2] === "--import") {
   createServer(async (req, res) => {
     try {
       const { pathname } = new URL(req.url || "/", "http://localhost");
+      if (pathname === "/api/health") {
+        const ok = await db.healthy();
+        res.writeHead(ok ? 200 : 503, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+        res.end(JSON.stringify({ ok, app: "requestpengiriman" }));
+        return;
+      }
       if (pathname === "/api/requests") {
         await serveRequests(req, res, db.store);
         return;

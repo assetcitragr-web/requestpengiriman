@@ -1,0 +1,4 @@
+services:
+  backend:
+    build: !reset null
+    image: ${IMAGE_REGISTRY:?Isi IMAGE_REGISTRY}/printhink-requestpengiriman:${RELEASE:?Isi RELEASE}

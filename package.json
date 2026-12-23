@@ -7,6 +7,7 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "build": "tsc --noEmit && tsc -p tsconfig.server.json && vite build",
     "start": "node --env-file-if-exists=.env.local dist-server/server/index.js",
+    "migrate": "node --env-file-if-exists=.env.local dist-server/server/index.js --migrate",
     "import:state": "node --env-file-if-exists=.env.local dist-server/server/index.js --import",
     "dev": "node --env-file-if-exists=.env.local node_modules/vite/bin/vite.js"
   },

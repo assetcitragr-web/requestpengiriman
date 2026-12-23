@@ -24,7 +24,7 @@ npm start
 
 Buka [http://localhost:5173](http://localhost:5173). Untuk iframe gunakan `npm start`. Untuk pengembangan langsung di Vite, hentikan server tersebut lalu jalankan `npm run dev`. Keduanya memakai PostgreSQL, tabel `request_pengiriman_versions` (JSONB).
 
-Impor menerima satu berkas versi lengkap `{ data: { ns, reqs, nextReq }, updatedAt, version }` ke tabel kosong. Tanpa impor, GET pertama menyiapkan data simulasi. Untuk deployment VPS lihat `website-sistem/deploy/gudang/README.md` di Sistem Printhink.
+Impor menerima satu berkas versi lengkap `{ data: { ns, reqs, nextReq }, updatedAt, version }` ke tabel kosong. Tanpa impor, GET pertama menyiapkan data simulasi. Lihat [panduan deploy VPS](deploy/README.md) untuk rilis Docker dari branch `live` dan konfigurasi iframe Sistem Printhink.
 
 ## Penyimpanan data dan sinkronisasi
 

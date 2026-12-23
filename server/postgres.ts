@@ -39,6 +39,7 @@ export async function openStore() {
   return {
     store,
     close: () => pool.end(),
+    healthy: () => pool.query("SELECT 1 FROM request_pengiriman_versions LIMIT 1").then(() => true, () => false),
     async importState(source: Stored) {
       if (!Array.isArray(source.data?.ns) || !Array.isArray(source.data.reqs)
           || !Number.isSafeInteger(source.data.nextReq) || source.data.nextReq < 1
