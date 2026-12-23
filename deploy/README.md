@@ -32,7 +32,7 @@ docker login docker.printhink.id
 
 ## 2. Instalasi pertama
 
-Gunakan Docker Compose v2 yang mendukung `!reset` dan `--wait` (diuji dengan 2.40.3). Siapkan Bash, Python 3, flock, curl dan akses sudo. Dari Windows, unggah berkas konfigurasi berikut setelah image berhasil diterbitkan.
+Gunakan Docker Compose v2 yang mendukung `!reset`. Skrip memeriksa status kesehatan container melalui Docker selama maksimal 120 detik tanpa opsi tunggu Compose. Siapkan Bash, Python 3, flock, curl dan akses sudo. Dari Windows, unggah berkas konfigurasi berikut setelah image berhasil diterbitkan.
 
 ```powershell
 $Vps = 'sistem@IP_VPS'
@@ -87,6 +87,20 @@ dc run --rm -T --no-deps -v "$PWD/state.json:/tmp/state.json:ro" backend npm run
 ```
 
 ## 4. Jalankan dan verifikasi
+
+Jika skrip lama berhenti dengan `unknown flag: --wait-timeout` setelah migrasi, unggah `deploy/release.sh` terbaru untuk rilis selanjutnya. Untuk melanjutkan instalasi pertama yang terputus, jalankan blok berikut dari folder aplikasi di VPS. Pastikan tag hasil `config --images` sesuai sebelum menjalankan `up`. Setelah status healthy dan respons API berhasil, lewati perintah install.
+
+```bash
+cd /home/sistem/requestpengiriman
+unset RELEASE IMAGE_REGISTRY WEB_PORT COMPOSE_PROJECT_NAME
+dc() { docker compose --env-file .env.vps -f compose.yaml -f deploy/compose.registry.yaml "$@"; }
+dc config --images
+dc up -d --no-build backend
+curl -fsS --retry 15 --retry-connrefused --retry-delay 2 --max-time 10 http://127.0.0.1:5173/api/health
+dc ps
+```
+
+Untuk instalasi baru dengan skrip terbaru, jalankan blok ini.
 
 ```bash
 cd /home/sistem/requestpengiriman

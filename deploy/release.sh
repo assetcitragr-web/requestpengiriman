@@ -88,8 +88,23 @@ chmod 640 "$tmp"
 mv -f -- "$tmp" .env.vps
 trap - EXIT
 [[ $(dc config --images) == "$image" ]] || fail "Tag .env.vps tidak sesuai."
-dc up -d --no-build --force-recreate --wait --wait-timeout 120 backend
+dc up -d --no-build --force-recreate backend
+container=$(dc ps -aq)
+[[ -n $container && $container != *$'\n'* ]] || fail "Periksa container dengan docker compose ps -a."
+[[ $(docker inspect -f '{{.Config.Image}}' "$container") == "$image" ]] || fail "Image aktif salah."
+
+# Wait for the actual container even when Compose has no --wait-timeout.
+deadline=$((SECONDS + 120))
+while true; do
+  state=$(docker inspect -f '{{.State.Status}}/{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$container")
+  case "$state" in
+    running/healthy) break ;;
+    running/starting|restarting/*|created/*) ;;
+    *) dc ps -a; fail "Container $container berstatus $state. Periksa docker logs --tail 80 $container." ;;
+  esac
+  (( SECONDS < deadline )) || fail "Container belum sehat setelah 120 detik. Periksa docker logs --tail 80 $container."
+  sleep 2
+done
 dc ps
-[[ $(docker inspect -f '{{.Config.Image}}' "$(dc ps -q backend)") == "$image" ]] || fail "Image aktif salah."
 curl -fsS --max-time 10 "http://127.0.0.1:$port/api/health"
 echo
