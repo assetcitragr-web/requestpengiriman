@@ -116,6 +116,10 @@ export default function App() {
   const [adminSearch, setAdminSearch] = useState<string>("");
   const [adminBanner, setAdminBanner] = useState<Banner | null>(null);
 
+  // Delete confirmation state (kept in its own state so background sync never closes an open confirmation).
+  const [deleteAsk, setDeleteAsk] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+
   const t = theme.text;
   const cellBox: CSSProperties = { display: "flex", flexDirection: "column", gap: 4, minWidth: 120 };
   const small: CSSProperties = { fontSize: theme.font.caption.fontSize, lineHeight: theme.font.caption.lineHeight, color: t.secondary };
@@ -598,6 +602,7 @@ export default function App() {
         <span style={small}>Belum ada SJ</span>
       ),
       statusReq(r),
+      deleteControl(r.noReq, "finance", setFinBanner),
     ]);
     return (
       <Section
@@ -607,12 +612,44 @@ export default function App() {
       >
         {banner(finBanner)}
         {list.length > 0 ? (
-          <Table columns={["No Request", "Customer", "No NS · Customer · Produk · Qty Request", "Metode Kirim", "Alamat Tujuan", "Finance — Nomor SJ & Approve", "Nomor SJ", "Status"]} rows={rows} />
+          <Table columns={["No Request", "Customer", "No NS · Customer · Produk · Qty Request", "Metode Kirim", "Alamat Tujuan", "Finance — Nomor SJ & Approve", "Nomor SJ", "Status", "Hapus"]} rows={rows} />
         ) : (
           <Text><span style={small}>Tidak ada pengajuan yang menunggu approval Finance. Pilih "Semua" untuk melihat riwayat pengajuan.</span></Text>
         )}
       </Section>
     );
+  }
+
+  async function deleteRequest(noReq: string, setBanner: (b: Banner | null) => void): Promise<void> {
+    if (deleting !== null) return;
+    setDeleting(noReq);
+    const res = await mutate({ action: "delete", requestId: noReq, noReq });
+    setDeleting(null);
+    setDeleteAsk(null);
+    if (!res.ok) {
+      setBanner({ tone: "warning", text: String(res.j?.error ?? "Gagal menghapus " + noReq + ". Coba lagi.") });
+      return;
+    }
+    setBanner({ tone: "success", text: noReq + " berhasil dihapus." });
+  }
+
+  function deleteControl(noReq: string, scope: string, setBanner: (b: Banner | null) => void): ReactNode {
+    const key = scope + ":" + noReq;
+    if (deleting === noReq) {
+      return <span style={small}>Menghapus...</span>;
+    }
+    if (deleteAsk === key) {
+      return (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 120 }}>
+          <span style={small}>Hapus {noReq}?</span>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <Button label="Ya, Hapus" variant="primary" disabled={deleting !== null} onClick={() => deleteRequest(noReq, setBanner)} />
+            <Button label="Batal" variant="quiet" onClick={() => setDeleteAsk(null)} />
+          </div>
+        </div>
+      );
+    }
+    return <Button label="Hapus" variant="quiet" disabled={deleting !== null} onClick={() => setDeleteAsk(key)} />;
   }
 
   // ---------- ADMIN OUT ----------
@@ -653,6 +690,7 @@ export default function App() {
             <span style={small}>Menunggu approval Finance</span>
           </div>
         ),
+        deleteControl(r.noReq, "admin", setAdminBanner),
       ];
     });
     const histRows = shipped.map((r: Request) => [
@@ -662,6 +700,7 @@ export default function App() {
       <div style={cellBox}><span>{r.customer}</span><span style={small}>Sales: {r.sales}</span></div>,
       nsLines(r.lines),
       <div style={cellBox}><span>{metodeLabel(r.metode, r.ekspedisi)}</span>{subsidiLabel(r) !== "" ? <span style={small}>{subsidiLabel(r)}</span> : null}</div>,
+      deleteControl(r.noReq, "hist", setAdminBanner),
     ]);
     return (
       <>
@@ -685,7 +724,7 @@ export default function App() {
           </div>
           <span style={small}>Urutan list: request yang paling awal masuk tampil paling atas.{adminQ !== "" ? " Menampilkan " + open.length + " dari " + allOpen.length + " request yang memuat NS \"" + adminSearch.trim() + "\"." : ""}</span>
           {open.length > 0 ? (
-            <Table columns={["No Request", "Customer", "No NS · Produk · Qty Kirim", "Metode Kirim", "Alamat Tujuan", "Status Finance", "Nomor SJ (dari Finance)", "Aksi"]} rows={rows} />
+            <Table columns={["No Request", "Customer", "No NS · Produk · Qty Kirim", "Metode Kirim", "Alamat Tujuan", "Status Finance", "Nomor SJ (dari Finance)", "Aksi", "Hapus"]} rows={rows} />
           ) : adminQ !== "" && allOpen.length > 0 ? (
             <Text><span style={small}>Tidak ada request di List Kirim yang memuat NS "{adminSearch.trim()}".</span></Text>
           ) : (
@@ -694,7 +733,7 @@ export default function App() {
         </Section>
         {shipped.length > 0 ? (
           <Section heading="Riwayat Terkirim" caption="Request yang sudah ditandai Terkirim oleh Admin Out, dengan nomor SJ dari Finance.">
-            <Table columns={["Nomor SJ", "No Request", "Waktu Terkirim", "Customer", "No NS · Produk · Qty Kirim", "Metode Kirim"]} rows={histRows} />
+            <Table columns={["Nomor SJ", "No Request", "Waktu Terkirim", "Customer", "No NS · Produk · Qty Kirim", "Metode Kirim", "Hapus"]} rows={histRows} />
           </Section>
         ) : null}
       </>

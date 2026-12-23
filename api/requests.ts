@@ -214,7 +214,8 @@ function applyShip(d: Data, body: any): { noSj: string } {
 
 // Removes one request (used to clean up test submissions). Shipped quantities are rolled back if it was shipped.
 function applyDelete(d: Data, body: any): void {
-  const noReq = str(body.noReq);
+  const noReq = str(body.requestId) !== "" ? str(body.requestId) : str(body.noReq);
+  if (noReq === "") throw new ApiError(400, "requestId wajib diisi.");
   const r = d.reqs.find((x: Request) => x.noReq === noReq);
   if (r === undefined) throw new ApiError(404, noReq + " tidak ditemukan.");
   if (r.terkirim) {
