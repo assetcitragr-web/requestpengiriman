@@ -25,7 +25,7 @@ git switch live
 git pull --ff-only origin live
 git status -sb
 docker login docker.printhink.id
-.\deploy\publish.ps1 -Tag 2026.12.23-1
+.\deploy\publish.ps1 -Tag 2026.12.24-1
 ```
 
 [publish.ps1](publish.ps1) menjalankan `docker buildx build --platform linux/amd64 --push` dengan tag dan SHA commit. Push Git dan push image merupakan dua tahap terpisah. Berhenti jika terjadi kesalahan.
