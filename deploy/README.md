@@ -2,6 +2,8 @@
 
 ## Update VPS sekali tempel
 
+Jika update sebelumnya berhenti di `unknown flag: --wait-timeout`, ikuti [pemulihan setelah migrasi](#6-pemulihan-setelah-migrasi) agar migrasi dan backup tidak diulang.
+
 Jika beralih dari satu iframe ke tiga menu, rilis **backend Sistem → Request Pengiriman → website Sistem** sesuai [langkah 5](#5-update-dan-rollback).
 
 Untuk **instalasi yang sudah berjalan** dengan `deploy/release.sh` terbaru dan akses registry aktif, masuk ke VPS Sistem sebagai `sistem`. Untuk rilis `2026.12.24-1`, tempel satu baris ini di terminal SSH.
@@ -103,17 +105,7 @@ dc run --rm -T --no-deps -v "$PWD/state.json:/tmp/state.json:ro" backend npm run
 
 ## 4. Jalankan dan verifikasi
 
-Jika skrip lama berhenti dengan `unknown flag: --wait-timeout` setelah migrasi, unggah `deploy/release.sh` terbaru untuk rilis selanjutnya. Untuk melanjutkan instalasi pertama yang terputus, jalankan blok berikut dari folder aplikasi di VPS. Pastikan tag hasil `config --images` sesuai sebelum menjalankan `up`. Setelah status healthy dan respons API berhasil, lewati perintah install.
-
-```bash
-cd /home/sistem/requestpengiriman
-unset RELEASE IMAGE_REGISTRY WEB_PORT COMPOSE_PROJECT_NAME
-dc() { docker compose --env-file .env.vps -f compose.yaml -f deploy/compose.registry.yaml "$@"; }
-dc config --images
-dc up -d --no-build backend
-curl -fsS --retry 15 --retry-connrefused --retry-delay 2 --max-time 10 http://127.0.0.1:5173/api/health
-dc ps
-```
+Jika instalasi sudah mencapai migrasi lalu gagal karena `--wait-timeout`, langsung ke [langkah 6](#6-pemulihan-setelah-migrasi).
 
 Untuk instalasi baru dengan skrip terbaru, gunakan tag yang sudah diatur di `.env.vps` pada langkah 2.
 
@@ -141,9 +133,43 @@ Gunakan [update VPS sekali tempel](#update-vps-sekali-tempel). Bila konfigurasi 
 
 Jika gagal, periksa `docker compose --env-file .env.vps -f compose.yaml -f deploy/compose.registry.yaml logs --tail=80 backend` tanpa membagikan rahasia. Periksa tag aktif dan isi RELEASE jika kegagalan terjadi setelah pergantian tag. Gunakan tag lama dari image.txt bila skema kompatibel.
 
+Contoh untuk kembali ke `2026.12.24-1` dari rilis yang lebih baru. Jika yang gagal justru `2026.12.24-1`, gunakan tag sebelumnya dari `image.txt`, misalnya `2026.12.23-1`.
+
 ```bash
-cd /home/sistem/requestpengiriman
-bash deploy/release.sh rollback 2026.12.24-1
+cd /home/sistem/requestpengiriman && bash deploy/release.sh rollback 2026.12.24-1
 ```
 
 Rollback tetap mencadangkan data dan melewati migrasi manual. Startup tetap memeriksa tabel. Jika skema tidak kompatibel, hentikan penulisan dan rekonsiliasi data terbaru sebelum memulihkan backup ke database terpisah. Jangan gunakan dump parsial.
+
+## 6. Pemulihan setelah migrasi
+
+Docker Compose v2.3.3 di VPS menolak opsi `--wait-timeout` pada skrip lama. Saat error ini muncul di tahap `up`, skrip sudah mengganti `RELEASE` di `.env.vps`. Pada update, nama image setelah baris `Cadangan` menunjukkan **versi sebelumnya** di `image.txt`. Pastikan `database.dump` sudah tersedia di folder cadangan untuk update.
+
+Salin `deploy/release.sh` terbaru dari langkah 2 jika VPS masih memakai skrip lama. Skrip terbaru memeriksa status lewat `docker inspect`. Push image saja tidak memperbarui skrip di VPS.
+
+Untuk melanjutkan rilis `2026.12.24-1` pada port `5173` setelah error tersebut, tempel blok ini di Bash VPS. Untuk rilis lain, sesuaikan tag pada baris `image=`. Blok berhenti jika tag Compose berbeda atau image lokal belum tersedia. Setelah berhasil, lewati perintah `install` atau `update` untuk rilis ini.
+
+```bash
+(
+  set -euo pipefail
+  cd /home/sistem/requestpengiriman
+  exec 9<compose.yaml
+  flock -n 9 || { echo "Rilis lain sedang berjalan."; exit 1; }
+  unset RELEASE IMAGE_REGISTRY WEB_PORT COMPOSE_PROJECT_NAME
+  dc() { docker compose --env-file .env.vps -f compose.yaml -f deploy/compose.registry.yaml "$@"; }
+  image=docker.printhink.id/printhink-requestpengiriman:2026.12.24-1
+  [[ $(dc config --images) == "$image" ]] || { echo "Periksa RELEASE di .env.vps."; exit 1; }
+  id=$(docker image inspect -f '{{.Id}}' "$image")
+  dc up -d --no-build backend
+  container=$(dc ps -q backend)
+  [[ $(docker inspect -f '{{.Image}}' "$container") == "$id" ]]
+  deadline=$((SECONDS + 120))
+  until [[ $(docker inspect -f '{{.State.Health.Status}}' "$container") == healthy ]]; do
+    (( SECONDS < deadline )) || { dc ps -a; exit 1; }
+    sleep 2
+  done
+  dc ps
+  curl -fsS --max-time 10 http://127.0.0.1:5173/api/health
+  echo
+)
+```
