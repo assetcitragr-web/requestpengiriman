@@ -60,23 +60,28 @@ export interface Banner {
   text: string;
 }
 
-const CUSTOMERS: string[] = ["PT Kopi Nusantara Sejahtera", "CV Roti Makmur Jaya", "PT Estetika Kemasan Indo"];
+// true for Printhink sample NS codes (contain "SM"), which must not be used for shipping requests.
+export function isSampleNsCode(noNs: string): boolean {
+  return /sm/i.test(noNs);
+}
 
+// NS catalog based on Printhink /sales (Hitungan): dash-free NS codes, no SM sample codes.
 export const INIT: Data = {
   ns: [
-    { noNs: "NS-2612-0141", customer: CUSTOMERS[0], sales: "Rina", produk: "Paper Cup 12oz Custom", kategori: "F&B", qtySpk: 2000, qtyPacking: 2000, qtySudahKirim: 500, adaOngkir: true },
-    { noNs: "NS-2612-0142", customer: CUSTOMERS[0], sales: "Rina", produk: "Cup Sleeve Kraft", kategori: "F&B", qtySpk: 2000, qtyPacking: 1500, qtySudahKirim: 0, adaOngkir: false },
-    { noNs: "NS-2612-0145", customer: CUSTOMERS[0], sales: "Rina", produk: "Box Takeaway 2-Cup", kategori: "F&B", qtySpk: 1000, qtyPacking: 400, qtySudahKirim: 0, adaOngkir: false },
-    { noNs: "NS-2612-0148", customer: CUSTOMERS[1], sales: "Budi", produk: "Dus Kue 20x20 Laminasi", kategori: "F&B", qtySpk: 1500, qtyPacking: 1500, qtySudahKirim: 0, adaOngkir: false },
-    { noNs: "NS-2612-0149", customer: CUSTOMERS[1], sales: "Budi", produk: "Stiker Segel Vinyl", kategori: "Lainnya", qtySpk: 3000, qtyPacking: 3000, qtySudahKirim: 0, adaOngkir: true },
-    { noNs: "NS-2612-0152", customer: CUSTOMERS[2], sales: "Dina", produk: "Hardbox Hampers Magnetic", kategori: "Lainnya", qtySpk: 500, qtyPacking: 300, qtySudahKirim: 0, adaOngkir: true },
-    { noNs: "NS-2612-0153", customer: CUSTOMERS[2], sales: "Dina", produk: "Paperbag Art Carton", kategori: "Lainnya", qtySpk: 500, qtyPacking: 500, qtySudahKirim: 0, adaOngkir: false },
+    { noNs: "NS152799", customer: "tom", sales: "Devi Utami", produk: "lembbaran nails", kategori: "Lainnya", qtySpk: 1000, qtyPacking: 1000, qtySudahKirim: 0, adaOngkir: false },
+    { noNs: "NS152798", customer: "N ardianto", sales: "Deva Utami", produk: "NON PE-075 Catering Box Two Pieces 18x18 Tutup 7,5 cm (IV 300)", kategori: "F&B", qtySpk: 1000, qtyPacking: 1000, qtySudahKirim: 0, adaOngkir: false },
+    { noNs: "NS152797", customer: "N ardianto", sales: "Deva Utami", produk: "Motor Box Custom", kategori: "Lainnya", qtySpk: 500, qtyPacking: 500, qtySudahKirim: 0, adaOngkir: false },
+    { noNs: "NS152795", customer: "Dr Tyas", sales: "Aqila Zahra", produk: "Lunch Box L Custom Bahan - Full Laminasi Dalam", kategori: "F&B", qtySpk: 1000, qtyPacking: 1000, qtySudahKirim: 0, adaOngkir: false },
+    { noNs: "NS152794", customer: "Said", sales: "Firdha", produk: "Lunch Box L Custom Bahan - Full Laminasi Dalam", kategori: "F&B", qtySpk: 1000, qtyPacking: 1000, qtySudahKirim: 0, adaOngkir: false },
+    { noNs: "NS152793", customer: "Dela, PT. MAJU ANAK DUNIA", sales: "Dimas Prabowo", produk: "KOK LENTIK OUTER BOX RO 4", kategori: "Lainnya", qtySpk: 5000, qtyPacking: 5000, qtySudahKirim: 1000, adaOngkir: false },
+    { noNs: "NS152792", customer: "Mang Uan", sales: "Deva Utami", produk: "Toast Box Sampel Berbayar", kategori: "F&B", qtySpk: 100, qtyPacking: 100, qtySudahKirim: 0, adaOngkir: false },
+    { noNs: "NS152791", customer: "Toro, TERAS LANGIT", sales: "Deva Utami", produk: "LAMB-005 LUNCH BOX M", kategori: "F&B", qtySpk: 1500, qtyPacking: 1500, qtySudahKirim: 0, adaOngkir: false },
   ],
   reqs: [
-    { noReq: "REQ-2612-001", waktu: "17 Des 2026 09.10 WIB", customer: CUSTOMERS[0], sales: "Rina", lines: [{ noNs: "NS-2612-0141", qty: 500 }], metode: "Driver Kantor", ekspedisi: "", bayar: "-", penerima: "Dewi (PT Kopi Nusantara Sejahtera)", alamat: "Jl. Raya Bogor KM 28, Ciracas, Jakarta Timur", kontak: "0812-3456-7890", isUrgent: false, financeOk: true, financePic: "Finance", financeAt: "17 Des 2026 10.02 WIB", siapAt: "17 Des 2026 10.02 WIB", noSj: "SJ-2612-001", terkirim: true, waktuKirim: "17 Des 2026 15.40 WIB" },
-    { noReq: "REQ-2612-002", waktu: "17 Des 2026 13.25 WIB", customer: CUSTOMERS[1], sales: "Budi", lines: [{ noNs: "NS-2612-0148", qty: 1500 }, { noNs: "NS-2612-0149", qty: 3000 }], metode: "Ekspedisi", ekspedisi: "JNE", bayar: "TF", penerima: "Hendra (CV Roti Makmur Jaya)", alamat: "Jl. Industri Raya No. 12, Cikarang Barat, Bekasi", kontak: "0813-2222-1456", isUrgent: false, financeOk: false, financePic: "", financeAt: "", siapAt: "17 Des 2026 13.25 WIB", noSj: "", terkirim: false, waktuKirim: "" },
-    { noReq: "REQ-2612-003", waktu: "17 Des 2026 14.05 WIB", customer: CUSTOMERS[2], sales: "Dina", lines: [{ noNs: "NS-2612-0152", qty: 500 }], metode: "Driver Kantor", ekspedisi: "", bayar: "-", penerima: "Sari (PT Estetika Kemasan Indo)", alamat: "Jl. TB Simatupang No. 8, Cilandak, Jakarta Selatan", kontak: "0857-9988-1122", isUrgent: true, urgentNote: "Target kirim hari ini maks 16:00 WIB", financeOk: true, financePic: "Finance", financeAt: "17 Des 2026 15.10 WIB", siapAt: "", noSj: "SJ-2612-002", terkirim: false, waktuKirim: "" },
-    { noReq: "REQ-2612-004", waktu: "17 Des 2026 14.30 WIB", customer: CUSTOMERS[2], sales: "Dina", lines: [{ noNs: "NS-2612-0153", qty: 200 }], metode: "Pick Up", ekspedisi: "", bayar: "-", penerima: "Sari (PT Estetika Kemasan Indo)", alamat: "", kontak: "0857-9988-1122", isUrgent: false, financeOk: true, financePic: "Finance", financeAt: "17 Des 2026 15.12 WIB", siapAt: "17 Des 2026 15.12 WIB", noSj: "SJ-2612-003", terkirim: false, waktuKirim: "" },
+    { noReq: "REQ-2612-001", waktu: "17 Des 2026 09.10 WIB", customer: "Dela, PT. MAJU ANAK DUNIA", sales: "Dimas Prabowo", lines: [{ noNs: "NS152793", qty: 1000, parsialKe: 1 }], metode: "Driver Kantor", ekspedisi: "", bayar: "-", penerima: "Dela (PT. MAJU ANAK DUNIA)", alamat: "Jl. Raya Bogor KM 28, Ciracas, Jakarta Timur", kontak: "0812-3456-7890", isUrgent: false, financeOk: true, financePic: "Finance", financeAt: "17 Des 2026 10.02 WIB", siapAt: "17 Des 2026 10.02 WIB", noSj: "SJ-2612-001", terkirim: true, waktuKirim: "17 Des 2026 15.40 WIB" },
+    { noReq: "REQ-2612-002", waktu: "17 Des 2026 13.25 WIB", customer: "N ardianto", sales: "Deva Utami", lines: [{ noNs: "NS152798", qty: 1000 }, { noNs: "NS152797", qty: 500 }], metode: "Ekspedisi", ekspedisi: "JNE", bayar: "TF", penerima: "N ardianto", alamat: "Jl. Industri Raya No. 12, Cikarang Barat, Bekasi", kontak: "0813-2222-1456", isUrgent: false, financeOk: false, financePic: "", financeAt: "", siapAt: "17 Des 2026 13.25 WIB", noSj: "", terkirim: false, waktuKirim: "" },
+    { noReq: "REQ-2612-003", waktu: "17 Des 2026 14.05 WIB", customer: "Dr Tyas", sales: "Aqila Zahra", lines: [{ noNs: "NS152795", qty: 1000 }], metode: "Driver Kantor", ekspedisi: "", bayar: "-", penerima: "Dr Tyas", alamat: "Jl. TB Simatupang No. 8, Cilandak, Jakarta Selatan", kontak: "0857-9988-1122", isUrgent: true, urgentNote: "Target kirim hari ini maks 16:00 WIB", financeOk: true, financePic: "Finance", financeAt: "17 Des 2026 15.10 WIB", siapAt: "", noSj: "SJ-2612-002", terkirim: false, waktuKirim: "" },
+    { noReq: "REQ-2612-004", waktu: "17 Des 2026 14.30 WIB", customer: "Toro, TERAS LANGIT", sales: "Deva Utami", lines: [{ noNs: "NS152791", qty: 500, parsialKe: 1 }], metode: "Pick Up", ekspedisi: "", bayar: "-", penerima: "Toro (TERAS LANGIT)", alamat: "", kontak: "0857-9988-1122", isUrgent: false, financeOk: true, financePic: "Finance", financeAt: "17 Des 2026 15.12 WIB", siapAt: "17 Des 2026 15.12 WIB", noSj: "SJ-2612-003", terkirim: false, waktuKirim: "" },
   ],
   nextReq: 5,
 };

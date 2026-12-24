@@ -1,5 +1,5 @@
 import { get, put, list, del } from "@vercel/blob";
-import { INIT, clone, pad3, nowLabel, findNs, sisaSpk, inOpenReq, validSeq, uniq } from "../shared/model.js";
+import { INIT, clone, pad3, nowLabel, findNs, sisaSpk, inOpenReq, validSeq, uniq, isSampleNsCode } from "../shared/model.js";
 import type { Data, NS, ReqLine, Request, Metode, Subsidi, Bayar } from "../shared/model.js";
 
 // Persistent shared state in a private Vercel Blob store (one JSON document).
@@ -69,9 +69,32 @@ async function writeNewVersion(stored: Stored): Promise<void> {
   await put(vPath(stored.version), JSON.stringify(stored), { access: "private", contentType: "application/json", allowOverwrite: false, addRandomSuffix: false, cacheControlMaxAge: 60 });
 }
 
+// Old default sample data used dashed NS codes (NS-2612-xxxx). If the stored state is still exactly
+// those untouched defaults, replace it with the new dash-free Printhink NS format. Any real
+// user-entered request means the state is left untouched.
+function isUntouchedOldDefaults(d: Data): boolean {
+  const ids = ["REQ-2612-001", "REQ-2612-002", "REQ-2612-003", "REQ-2612-004"];
+  if (d.reqs.length !== ids.length) return false;
+  if (!ids.every((id) => d.reqs.some((r: Request) => r.noReq === id))) return false;
+  const lines = d.reqs.flatMap((r: Request) => r.lines);
+  return lines.length > 0 && lines.every((l: ReqLine) => /^NS-\d{4}-\d+$/.test(l.noNs));
+}
+
 async function loadOrSeed(): Promise<{ stored: Stored }> {
   const cur = await readStored();
-  if (cur.stored !== null) return { stored: cur.stored };
+  if (cur.stored !== null) {
+    if (isUntouchedOldDefaults(cur.stored.data)) {
+      const migrated: Stored = { data: clone(INIT), updatedAt: new Date().toISOString(), version: cur.stored.version + 1 };
+      try {
+        await writeNewVersion(migrated);
+        return { stored: migrated };
+      } catch {
+        const again = await readStored();
+        if (again.stored !== null) return { stored: again.stored };
+      }
+    }
+    return { stored: cur.stored };
+  }
   const seeded: Stored = { data: clone(INIT), updatedAt: new Date().toISOString(), version: 1 };
   try {
     await writeNewVersion(seeded);
@@ -112,6 +135,7 @@ function applyCreate(d: Data, body: any): { noReq: string } {
   for (const rl of rawLines) {
     const noNs = str(rl?.noNs).toUpperCase();
     if (noNs === "") throw new ApiError(400, "No NS tidak boleh kosong.");
+    if (isSampleNsCode(noNs)) throw new ApiError(400, "Kode NS sample (mengandung SM) tidak bisa diajukan untuk pengiriman. Gunakan kode NS utama tanpa SM.");
     if (lines.some((l: ReqLine) => l.noNs === noNs)) throw new ApiError(400, noNs + " dobel dalam 1 pengajuan.");
     const qty = Number(rl?.qty);
     if (!Number.isFinite(qty) || !Number.isInteger(qty) || qty <= 0) throw new ApiError(400, "Qty " + noNs + " harus berupa angka lebih dari 0.");
@@ -230,7 +254,7 @@ function applyDelete(d: Data, body: any): void {
 }
 
 function payload(stored: Stored, extra: Record<string, unknown> = {}): Record<string, unknown> {
-  return { requests: stored.data.reqs, ns: stored.data.ns, nextReq: stored.data.nextReq, updatedAt: stored.updatedAt, version: stored.version, ...extra };
+  return { requests: stored.data.reqs, ns: stored.data.ns.filter((n: NS) => !isSampleNsCode(n.noNs)), nextReq: stored.data.nextReq, updatedAt: stored.updatedAt, version: stored.version, ...extra };
 }
 
 function json(body: unknown, status = 200): Response {

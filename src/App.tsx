@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode, ChangeEvent, KeyboardEvent } from "./gro
 
 import {
   INIT, clone, fmt, pad3, nowLabel, findNs, sisaSiap, sisaSpk, inOpenReq, manualNs, labelParsial, validSeq,
-  subsidiLabel, metodeLabel, bayarLabel, uniq, priorityFirst,
+  subsidiLabel, metodeLabel, bayarLabel, uniq, priorityFirst, isSampleNsCode,
 } from "../shared/model";
 import type { View, Metode, Subsidi, Bayar, NS, ReqLine, Request, Data, Banner } from "../shared/model";
 
@@ -83,11 +83,11 @@ export default function App() {
   const [view, setView] = useState<View>("sales");
 
   // Sales form state
-  const [draft, setDraft] = useState<string[]>(["NS-2612-0141"]);
+  const [draft, setDraft] = useState<string[]>(["NS152799"]);
   const [search, setSearch] = useState<string>("");
   const [qtyAdd, setQtyAdd] = useState<string>("");
   const [searchMsg, setSearchMsg] = useState<{ tone: "warning" | "success"; text: string } | null>(null);
-  const [selected, setSelected] = useState<Record<string, boolean>>({ "NS-2612-0141": true });
+  const [selected, setSelected] = useState<Record<string, boolean>>({ "NS152799": true });
   const [qtyInput, setQtyInput] = useState<Record<string, string>>({});
   const [metode, setMetode] = useState<Metode>("Driver Kantor");
   const [ekspedisi, setEkspedisi] = useState<string>("");
@@ -193,11 +193,16 @@ export default function App() {
   const draftNs: NS[] = draft.map((no: string) => lookupNs(no)).filter((n: NS | undefined): n is NS => n !== undefined);
   const selNs = draftNs.filter((n: NS) => selected[n.noNs] === true && (n.manual === true || sisaSpk(n) - inOpenReq(data, n.noNs) > 0));
   const searchQ = search.trim().toUpperCase();
-  const suggestions = searchQ === "" ? [] : data.ns.filter((n: NS) => n.noNs.toUpperCase().includes(searchQ));
+  const suggestions = searchQ === "" ? [] : data.ns.filter((n: NS) => !isSampleNsCode(n.noNs) && n.noNs.toUpperCase().includes(searchQ));
 
   function addNs(no: string, qtyTyped: string = ""): void {
     const key = no.trim().toUpperCase();
     if (key === "") return;
+    if (isSampleNsCode(key)) {
+      setSalesBanner(null);
+      setSearchMsg({ tone: "warning", text: "Kode NS sample (mengandung SM) tidak bisa diajukan untuk pengiriman. Gunakan kode NS utama tanpa SM." });
+      return;
+    }
     const known = data.ns.find((x: NS) => x.noNs.toUpperCase() === key);
     const n: NS = known !== undefined ? known : manualNs(key);
     setSalesBanner(null);
@@ -419,7 +424,7 @@ export default function App() {
                   type="text"
                   aria-label="No NS"
                   value={search}
-                  placeholder="Ketik No NS, contoh: NS-2612-0141"
+                  placeholder="Ketik No NS, contoh: NS152799"
                   onChange={(e: ChangeEvent<HTMLInputElement>) => { setSearch(e.target.value); setSearchMsg(null); }}
                   onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter") { e.preventDefault(); addFromSearch(); } }}
                   style={inputStyle}
@@ -442,7 +447,7 @@ export default function App() {
             </div>
             <Button label="Tambah NS" icon="plus" onClick={() => addFromSearch()} />
           </div>
-          <span style={small}>No NS simulasi untuk dicoba: {data.ns.filter((n: NS) => n.manual !== true).map((n: NS) => n.noNs).join(", ")}. No NS lain yang tidak ada di daftar juga bisa langsung diketik. Qty boleh dikosongkan: untuk NS simulasi otomatis terisi sisa yang siap, untuk NS manual diisi di daftar.</span>
+          <span style={small}>No NS simulasi untuk dicoba: {data.ns.filter((n: NS) => n.manual !== true && !isSampleNsCode(n.noNs)).map((n: NS) => n.noNs).join(", ")}. No NS lain yang tidak ada di daftar juga bisa langsung diketik. Qty boleh dikosongkan: untuk NS simulasi otomatis terisi sisa yang siap, untuk NS manual diisi di daftar.</span>
           {suggestions.length > 0 ? (
             <div style={{ display: "flex", flexDirection: "column", border: "1px solid " + theme.border.default, borderRadius: theme.radius.md, overflow: "hidden" }}>
               {suggestions.map((n: NS) => (
@@ -713,7 +718,7 @@ export default function App() {
                   type="text"
                   aria-label="Cari No NS di List Kirim"
                   value={adminSearch}
-                  placeholder="Ketik No NS, contoh: 0148 atau 12345678"
+                  placeholder="Ketik No NS, contoh: 152798 atau NS152798"
                   onChange={(e: ChangeEvent<HTMLInputElement>) => setAdminSearch(e.target.value)}
                   style={inputStyle}
                 />
