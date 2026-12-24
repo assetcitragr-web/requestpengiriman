@@ -1,24 +1,19 @@
-# Prototipe Sistem Request Pengiriman — Printhink
+# Sistem Request Pengiriman — Printhink
 
-Aplikasi ini adalah prototipe sistem Request Pengiriman untuk Printhink. Prototipe mencakup alur Sales, Finance, dan Admin untuk membuat permintaan pengiriman, menandai status, dan mencatat surat jalan.
+Prototipe alur request pengiriman: **Sales → Finance → Admin Out**, dengan data bersama dan sinkronisasi otomatis antar pengguna.
 
-Situs yang sudah di-deploy: [https://printhink-request-pengiriman.vercel.app](https://printhink-request-pengiriman.vercel.app)
+- Live: https://printhink-request-pengiriman.vercel.app
+- Stack: Vite + React (frontend), Vercel Serverless Functions (`api/`), penyimpanan Vercel Blob.
 
-## Menjalankan secara lokal
+## Menjalankan lokal
 
 ```bash
 npm install
-npm run dev
-```
-
-Untuk membangun versi produksi:
-
-```bash
 npm run build
 ```
 
-## Penyimpanan data dan sinkronisasi
+## Untuk Tim IT
 
-Data request disimpan bersama di Vercel Blob melalui API `/api/requests`. Perubahan dari pengguna atau perangkat lain muncul otomatis dalam beberapa detik.
+Panduan menyambungkan data NS asli Printhink dan penyimpanan/database internal ada di **[INTEGRASI_IT.md](./INTEGRASI_IT.md)**. Cukup isi `PRINTHINK_NS_API_URL` (dan `PRINTHINK_NS_API_TOKEN` bila perlu), lalu redeploy.
 
-Di Vercel, hubungkan Blob store ke project ini agar environment variable `BLOB_READ_WRITE_TOKEN` tersedia. Tanpa token itu, API tidak bisa membaca atau menulis data bersama.
+Daftar environment variable: [.env.example](./.env.example).

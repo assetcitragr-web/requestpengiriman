@@ -8,6 +8,13 @@ import {
 } from "../shared/model";
 import type { View, Metode, Subsidi, Bayar, NS, ReqLine, Request, Data, Banner } from "../shared/model";
 
+// Interval sinkronisasi otomatis (ms). Bisa diatur lewat env VITE_SYNC_INTERVAL_MS saat build. Default 5000 ms.
+const SYNC_INTERVAL_MS: number = (() => {
+  const raw = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_SYNC_INTERVAL_MS;
+  const v = Number(raw);
+  return Number.isFinite(v) && v >= 1000 ? v : 5000;
+})();
+
 export default function App() {
   const theme = useGrokTheme();
   const [data, setData] = useState<Data>(() => clone(INIT));
@@ -64,7 +71,7 @@ export default function App() {
     void refresh();
     const id = window.setInterval(() => {
       if (document.visibilityState === "visible") void refresh();
-    }, 2500);
+    }, SYNC_INTERVAL_MS);
     const onVisible = () => {
       if (document.visibilityState === "visible") void refresh();
     };
