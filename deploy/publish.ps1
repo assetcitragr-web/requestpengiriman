@@ -19,6 +19,10 @@ try {
     docker buildx build --platform $Platform $output --label "org.opencontainers.image.revision=$revision" -t $image .
     if ($LASTEXITCODE -ne 0) { throw "Gagal build $image" }
     Write-Output "$image ($revision) $output"
+    if (!$LocalOnly) {
+        Write-Host 'Untuk update instalasi yang sudah berjalan, tempel di terminal VPS:'
+        Write-Host "cd /home/sistem/requestpengiriman && bash deploy/release.sh update $Tag"
+    }
 } finally {
     Pop-Location
 }

@@ -1,6 +1,20 @@
 # Deploy Request Pengiriman di VPS Printhink
 
-Gunakan branch **live**. Build di Windows dan push image bertag ke registry. VPS menjalankan image dengan Docker Compose. Untuk pembaruan rutin langsung ke [langkah 5](#5-update-dan-rollback).
+## Update VPS sekali tempel
+
+Jika beralih dari satu iframe ke tiga menu, rilis **backend Sistem → Request Pengiriman → website Sistem** sesuai [langkah 5](#5-update-dan-rollback).
+
+Untuk **instalasi yang sudah berjalan** dengan `deploy/release.sh` terbaru dan akses registry aktif, masuk ke VPS Sistem sebagai `sistem`. Untuk rilis `2026.12.24-1`, tempel satu baris ini di terminal SSH.
+
+```bash
+cd /home/sistem/requestpengiriman && bash deploy/release.sh update 2026.12.24-1
+```
+
+Skrip menarik image, memeriksa koneksi PostgreSQL, membuat dan memeriksa backup, menjalankan migrasi, lalu mengganti container. Ketik sandi Linux jika `sudo` memintanya. Rilis berhasil jika image sesuai tag, status `healthy` dan hasil terakhir `{"ok":true,"app":"requestpengiriman"}`. Jika gagal, lihat [pemulihan](#5-update-dan-rollback). Jangan ulangi impor atau menimpa `.env.vps`.
+
+**Untuk rilis berikutnya**, gunakan baris yang dicetak [publish.ps1](publish.ps1) setelah push berhasil di [langkah 1](#1-build-dan-push-dari-windows). Untuk instalasi pertama, ikuti langkah 1–4.
+
+## Konfigurasi VPS
 
 | Komponen | Nilai |
 | --- | --- |
@@ -17,15 +31,16 @@ Hanya Sistem Printhink yang memerlukan domain dan HTTPS. Aplikasi ini tidak mema
 
 ## 1. Build dan push dari Windows
 
-Siapkan Docker Desktop dengan Linux containers. Jalankan di PowerShell dari repo bersih. Contoh tag harus diganti dengan tag unik setiap rilis. Pilih `-Platform linux/arm64` jika VPS memakai arsitektur ARM64. Untuk uji lokal tambahkan `-LocalOnly` agar image hanya dimuat ke Docker Desktop.
+Siapkan Docker Desktop dengan Linux containers. Jalankan di PowerShell dari repo bersih pada branch `live`. Gunakan tag unik setiap rilis. Pilih `-Platform linux/arm64` jika VPS memakai arsitektur ARM64. Untuk uji lokal tambahkan `-LocalOnly` agar image hanya dimuat ke Docker Desktop.
 
 ```powershell
-Set-Location "$HOME\Desktop\requestpengiriman"
+Set-Location 'C:\Projects\requestpengiriman'
 git switch live
 git pull --ff-only origin live
 git status -sb
 docker login docker.printhink.id
-.\deploy\publish.ps1 -Tag 2026.12.24-1
+$Tag = Get-Date -Format 'yyyy.MM.dd-HHmmss'
+.\deploy\publish.ps1 -Tag $Tag
 ```
 
 [publish.ps1](publish.ps1) menjalankan `docker buildx build --platform linux/amd64 --push` dengan tag dan SHA commit. Push Git dan push image merupakan dua tahap terpisah. Berhenti jika terjadi kesalahan.
@@ -100,12 +115,10 @@ curl -fsS --retry 15 --retry-connrefused --retry-delay 2 --max-time 10 http://12
 dc ps
 ```
 
-Untuk instalasi baru dengan skrip terbaru, jalankan blok ini.
+Untuk instalasi baru dengan skrip terbaru, gunakan tag yang sudah diatur di `.env.vps` pada langkah 2.
 
 ```bash
-cd /home/sistem/requestpengiriman
-bash deploy/release.sh install 2026.12.23-1
-curl -fsS http://127.0.0.1:5173/api/health
+cd /home/sistem/requestpengiriman && bash deploy/release.sh install "$(sed -n 's/^RELEASE=//p' .env.vps | tr -d '\r')"
 ```
 
 Harus terlihat `{"ok":true,"app":"requestpengiriman"}`. Cek data melalui `/api/requests` dari host. Rilis perubahan backend Sistem untuk `/gudang/app-access`, lalu website-sistem untuk `/api/gudang-app/request-pengiriman/`. Login dengan akses Gudang dan buka `/quckirim?tab=request_pengiriman`. Website pada host atau container Linux dengan jaringan host dapat memakai origin default. Pastikan Next.js dapat mengakses 127.0.0.1:5173 di VPS. Pada bridge, 127.0.0.1 menunjuk ke container website sendiri. Lihat juga `website-sistem/deploy/gudang/README.md`.
@@ -122,12 +135,7 @@ Untuk pembaruan dari satu iframe menjadi tiga menu, deploy backend Sistem yang m
 
 Muat ulang halaman dan periksa Live Sync di tiap menu. Semua tampilan memakai data yang sama dan tetap menyediakan Hapus. Akses langsung ke port lokal menampilkan ketiga bagian tanpa pemeriksaan role. Pertahankan akses port hanya di loopback.
 
-Ulangi langkah 1 dengan tag baru. Salin ulang file dari langkah 2 bila konfigurasi atau skrip berubah, sesudah mencadangkan versi sebelumnya. Jangan salin ulang .env.vps atau impor snapshot. Jalankan melalui SSH interaktif di VPS.
-
-```bash
-cd /home/sistem/requestpengiriman
-bash deploy/release.sh update 2026.12.23-2
-```
+Gunakan [update VPS sekali tempel](#update-vps-sekali-tempel). Bila konfigurasi atau skrip berubah, cadangkan versi sebelumnya dan salin ulang file terkait dari langkah 2 sebelum menjalankan update.
 
 [release.sh](release.sh) memeriksa image dan database, menarik tag, lalu mencadangkan env, Compose, nama image aktif dan dump PostgreSQL dalam `/home/sistem/backups/requestpengiriman/`. Backup memakai klien postgres:16-alpine di jaringan host. Skrip mengirim sandi dari DATABASE_URL melalui stdin ke pg_dump. Prompt sudo untuk mengatur grup file tetap memakai sandi Linux jika diminta. Sesudah pemeriksaan arsip berhasil, skrip menjalankan migrasi, mengganti RELEASE, membuat ulang service dan memeriksa kesehatan. Simpan backup terenkripsi di luar host dan uji restore pada database terpisah.
 
@@ -135,7 +143,7 @@ Jika gagal, periksa `docker compose --env-file .env.vps -f compose.yaml -f deplo
 
 ```bash
 cd /home/sistem/requestpengiriman
-bash deploy/release.sh rollback 2026.12.23-1
+bash deploy/release.sh rollback 2026.12.24-1
 ```
 
 Rollback tetap mencadangkan data dan melewati migrasi manual. Startup tetap memeriksa tabel. Jika skema tidak kompatibel, hentikan penulisan dan rekonsiliasi data terbaru sebelum memulihkan backup ke database terpisah. Jangan gunakan dump parsial.
